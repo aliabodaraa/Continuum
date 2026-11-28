@@ -182,16 +182,38 @@
             plan([
               ["fingerprint", "A passkey", "If you have none yet. It is how you prove it's you if Continuum ever doubts it."],
               ks === "on" ? ["keyboard", "Your typing", "Type a few short texts as they appear."] : null,
-              ms === "on" ? ["mouse", "Your mouse", "Move and click as asked."] : null,
+              ms === "on" ? ["mouse", "Your mouse", "Move and click as asked. The rest is learned from your normal use afterwards."] : null,
             ].filter(Boolean));
             loadGuard(ks, ms);
           });
+          // "Add samples" pressed here, after its passkey: the extension empties its pages' buffers, so the top-up
+          // holds no movement from before that passkey.
+          window.addEventListener("continuum:mouse-topup-open", function () { toExtension({ type: "continuum-ext-topup-open" }); });
           whenReady(function () {
-            art("ok", "check");
-            title("You're all set", "Continuum Guard now protects you on every website. You can close this tab.");
             $("plan").classList.add("hidden");
             status("");
-            toExtension({ type: "continuum-ext-enrolled" });
+            function allSet() {
+              art("ok", "check");
+              title("You're all set", "Continuum Guard now protects you on every website. You can close this tab.");
+              toExtension({ type: "continuum-ext-enrolled" });
+            }
+            // Half of the mouse enrolment is the user's ordinary use (2026-11-27). After the pad the rest is collected
+            // by the extension from the sites the user visits; this page is opened again for the passkey that confirms
+            // those samples (and a top-up's), and says which of the three moments this is.
+            var G = window.Continuum, me = G.mouseEnrolment ? G.mouseEnrolment() : {};
+            if (me.phase === "use") {
+              art("ok", "check");
+              title("The pad is done", "Close this tab and use your browser as usual. Continuum Guard takes the rest of your mouse samples from your normal movement on the sites you visit, then asks for your passkey once to finish.");
+              toExtension({ type: "continuum-ext-enrolled" });
+              return;
+            }
+            if (!G.mouseSamplesWaiting) { allSet(); return; }
+            G.mouseSamplesWaiting().then(function (waiting) {
+              if (!waiting && me.phase !== "training") { allSet(); return; }
+              art("info", "fingerprint");
+              title("One last step", "Your mouse samples are ready. Confirm with your passkey, and only if all the mouse movement was yours.");
+              G.confirmMouseSamples(allSet);
+            });
           });
         } else {
           var reason = q.get("reason") === "mouse" ? "mouse" : "keystroke";

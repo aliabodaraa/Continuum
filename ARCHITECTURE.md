@@ -225,11 +225,17 @@ option — a rise in these is either an outage or someone arranging one.
   Each profile stores both percentile tables (`loso_percentiles`, `enrol_percentiles`) and its
   `decision_version`; an older profile is rebuilt, never scored with this vote. Every scored
   check is logged in `mouse_decisions`.
-- **Enrolment:** 8 samples × 55 windows = 440 (~2 min); each sample saves itself when complete and
-  the clients show "Sample k of 8"; step-size spread ≥ 5 px per sample. The model is trained on
-  the user's latest 440 windows by ca-service's durable training queue (nine logistic fits on one
-  embedding pass, about 6 s; S1's nine networks took 2–3 min); the enrolment reply is 202
-  `training: true` and clients poll `/status`.
+- **Enrolment:** 8 samples × 55 windows = 440; step-size spread ≥ 5 px per sample. Since 2026-11-27 four
+  come from the enrolment pad (each saves itself when complete; the clients show "Sample k of 4") and four
+  from the user's ordinary use in the same session: a profile from one pad sitting turned its own user down
+  at every check, and one with half of its samples from ordinary use did not (docs/MOUSE_MODALITY.md,
+  artifacts/phase7/onesit_*). After the pad ca-service collects the windows of the user's checks, which no
+  model can score yet (each distinct window once, a sample every 55); the four wait outside the profile,
+  an hour at most, and the gateway's confirmation, with the step-up token of a passkey, moves them in and
+  queues the model. A lock drops what was collected. `MOUSE_ENROL_USE_SAMPLES=0` restores eight pad samples.
+  The model is trained on the user's latest 440 windows by ca-service's durable training queue (nine
+  logistic fits on one embedding pass, about 6 s; S1's nine networks took 2–3 min); clients poll `/status`,
+  whose `phase` is pad, use, confirm, training or enrolled.
   ca-service refuses retired 7-column windows.
 - Every client steps up on the **first** suspicious decision: gateway `MOUSE_STRIKES_TO_LOCK = 1`,
   demo 1, extension — the measured operating point counts one decision as one prompt.
@@ -366,6 +372,9 @@ inference on that process — the fix is gunicorn with separate inference and tr
   never reaches a model. While a channel's pad or passage screen of a top-up is open the SDK does not judge that
   channel. For one day the last sample ended the top-up by itself, and whoever took the seat within the quarter of
   an hour of the passkey could finish it.
+  The mouse since 2026-11-27: a top-up's four samples are ordinary use, as half of an enrolment is. The passkey that
+  buys the grant also opens the top-up at ca-service, which for an hour collects from the checks the profile
+  accepted while it goes on judging; the grant and the waiting samples live an hour too, and no pad is shown.
 - Public API: `getRiskToken`, `riskHeader`, `isLocked`, `identify`, `onReady`,
   `requireStepUp(modality, onSuccess)`.
 

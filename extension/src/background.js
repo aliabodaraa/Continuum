@@ -51,7 +51,8 @@ var PROBE_ALARM = "cg-gateway-probe";
 // behaviour is persisted (the lock in cg_progress, the settings, the account) and read back at start.
 var state = { locked: false, lockReason: null, lockPasted: false, verdict: null, mouseVerdict: null, error: null, notEnrolled: null, lastCheckAt: 0,
   disabled: {},      // channel -> when the server last said the organisation turned it off
-  unavailable: {} }; // channel -> when its model last could not score (ca-service 503 model_unavailable): no verdict for it
+  unavailable: {},   // channel -> when its model last could not score (ca-service 503 model_unavailable): no verdict for it
+  mouseUse: null };  // samples of ordinary mouse use being collected by the server, or waiting for the passkey (setMouseUse)
 // The buffer epoch (2026-11-25): a new value at every lock, every unlock and every change of user, kept in storage.local
 // so a restarted worker keeps it. A page's buffers belong to the epoch they were collected in, and a check from another
 // epoch is refused and the page told to start again. Before this, a page that did not hear the unlock (kept in the
@@ -98,6 +99,50 @@ function sendUseSample(windows) {
     .then(function (r) { lastUseSample = { at: Date.now(), ok: r.status === 200, error: r.status === 200 ? null : ((r.d && (r.d.note || r.d.error)) || "HTTP " + r.status) }; })
     .catch(function (e) { lastUseSample = { at: Date.now(), ok: false, error: (e && e.message) || "gateway unreachable" }; })
     .then(function () { try { api.storage.local.set({ cg_last_use_sample: lastUseSample }); } catch (e) {} });
+}
+
+// Half of a mouse enrolment, and a top-up, come from ordinary use (2026-11-27). A profile made in one sitting on the
+// enrolment pad turned its own user down, so the server takes the rest from the windows this extension's mouse checks
+// carry while there is no model to score them (ca-service lib/mouse.js collectUse), and says in each answer how far that
+// is. Nothing new is recorded for it: the pages go on sending their checks.
+//   state.mouseUse: { kind: "enrol" | "topup", added, needed, pending, per, ready, building, at }, kept in cg_progress
+//   (the MV3 rule). Once the samples are ready every page shows a small request for the passkey (content.js), which
+//   opens the gateway's enrolment page; "Later" silences it for ten minutes (useSnoozeUntil).
+var useSnoozeUntil = 0;
+function useFromAnswer(u, kind, ready) {
+  u = u || {};
+  var needed = Number(u.needed) || 4, added = Math.min(needed, Number(u.added) || 0);
+  return { kind: kind, added: added, needed: needed, pending: Number(u.pendingWindows) || 0, per: Number(u.sampleWindows) || 55,
+    ready: ready != null ? !!ready : added >= needed, building: false, at: Date.now() };
+}
+// What the pages and the popup are told. ask: the request for the passkey is due on the pages.
+function mouseUseInfo() {
+  var m = state.mouseUse;
+  if (!m) return null;
+  var ready = !!m.ready && !m.building;
+  return { kind: m.kind, added: m.added, needed: m.needed, pending: m.pending, per: m.per, ready: ready, building: !!m.building,
+    ask: ready && Date.now() >= useSnoozeUntil && !state.locked && !paused };
+}
+function mouseUseKey(m) { return m ? [m.kind, m.added, m.needed, !!m.ready, !!m.building].join("|") : ""; }
+// The pages and the icons hear of a change of sample count or of state, not of every window (a check every 1.6 s).
+function setMouseUse(next) {
+  var changed = mouseUseKey(state.mouseUse) !== mouseUseKey(next);
+  state.mouseUse = next;
+  if (!changed) return;
+  broadcastAll({ type: "cg:mouse-use", mouseUse: mouseUseInfo() });
+  refreshAllBadges();
+  persistProgress(true);
+}
+// Where the server says the mouse enrolment stands (the onboarding answer): the collection may have started, or
+// ended, on the gateway's page or in another browser.
+function followMousePhase(ob) {
+  if (!ob || studyOn()) return;
+  var m = state.mouseUse, enrol = !!m && m.kind === "enrol";
+  if (ob.mouse) { if (enrol) setMouseUse(null); return; }
+  if (ob.mousePhase === "use" || ob.mousePhase === "confirm") {
+    var ready = ob.mousePhase === "confirm";
+    if (!enrol || m.building || !!m.ready !== ready) setMouseUse(useFromAnswer(ob.mouseUse, "enrol", ready));
+  } else if (ob.mousePhase === "pad" && enrol) setMouseUse(null);   // reset: the pad again
 }
 
 function studyOn() { return !!(study && study.on && study.gateway && study.siteKey && study.participant); }
@@ -180,6 +225,8 @@ function resetUser() {
   session = null; probation = false; openPrompt = null; signInDead = false;
   stopUseRecording();
   state.verdict = null; state.mouseVerdict = null; state.error = null; state.notEnrolled = null; state.unavailable = {};
+  if (state.mouseUse) { state.mouseUse = null; broadcastAll({ type: "cg:mouse-use", mouseUse: null }); }
+  useSnoozeUntil = 0;
   // Another gateway, or none: whether the old one answered says nothing about it.
   offline = null;
   try { api.storage.local.remove("cg_offline"); } catch (e) {}
@@ -270,14 +317,21 @@ async function gw(path, body, method) {
 function setOnboarding(ob) {
   if (!ob) return;
   if (account && !studyOn()) {
+    // mousePhase: "pad" while the pad's samples are missing, "use" / "confirm" while the rest is collected from ordinary
+    // use or waits for the passkey, then "training" and "enrolled" (a server from before the phases says none).
+    var phase = ob.mousePhase || (ob.mouse ? "enrolled" : null);
     var same = account.onboarding && account.onboarding.passkey === !!ob.passkey && account.onboarding.keystroke === !!ob.keystroke && account.onboarding.mouse === !!ob.mouse
-      && account.onboarding.keystrokeTraining === !!ob.keystrokeTraining;
+      && account.onboarding.keystrokeTraining === !!ob.keystrokeTraining && (account.onboarding.mousePhase || null) === phase;
     // keystrokeTraining: typing enrolment is done and its model is being built on the server's queue.
-    account.onboarding = { passkey: !!ob.passkey, keystroke: !!ob.keystroke, keystrokeTraining: !!ob.keystrokeTraining, mouse: !!ob.mouse };
+    account.onboarding = { passkey: !!ob.passkey, keystroke: !!ob.keystroke, keystrokeTraining: !!ob.keystrokeTraining, mouse: !!ob.mouse, mousePhase: phase };
     if (!same) api.storage.local.set({ cg_account: account });
   }
-  if (ob.keystroke && ob.mouse) state.notEnrolled = null;
+  followMousePhase(ob);
+  if (ob.keystroke && (ob.mouse || mousePadDone(ob))) state.notEnrolled = null;
 }
+// The pad's share of the mouse enrolment is on file: nothing is left for the user to do on the enrolment page until the
+// samples of ordinary use are ready.
+function mousePadDone(ob) { return !!ob && (ob.mouse || ob.mousePhase === "use" || ob.mousePhase === "confirm" || ob.mousePhase === "training" || ob.mousePhase === "enrolled"); }
 var onboardingAt = 0;
 // While the typing model is being built (about a minute) the popup re-reads the onboarding state, so it
 // says "ready" without a reload.
@@ -327,7 +381,28 @@ function onVerdict(channel, r, sessionId) {
   }
   if (r && r.status < 500) delete state.unavailable[channel];   // its model answered
   if (r && r.status === 423 && !state.locked) { challenge(channel, null, sessionId); return; }   // locked server-side
+  // The mouse, no model yet and the pad's samples on file: the server collected these windows as ordinary use, or its
+  // samples wait for the passkey. That is the enrolment going on, not a missing profile.
+  if (channel === "mouse" && d.learning) {
+    state.notEnrolled = null; state.error = null; state.mouseVerdict = null;
+    var learnt = useFromAnswer(d.use, "enrol", d.phase === "confirm");
+    if (account && !studyOn() && account.onboarding && account.onboarding.mousePhase !== d.phase) { account.onboarding.mousePhase = d.phase; api.storage.local.set({ cg_account: account }); }
+    setMouseUse(learnt);
+    updateBadge();
+    persistProgress();
+    return;
+  }
+  // The samples are confirmed and the model is being built: the next onboarding answer says when it is there.
+  if (channel === "mouse" && d.enrolled === false && d.phase === "training") {
+    var building = useFromAnswer({ added: 4, needed: 4 }, "enrol", true);
+    building.building = true;
+    state.notEnrolled = null; state.error = null;
+    setMouseUse(building);
+    maybeRefreshOnboarding(5000);
+    return;
+  }
   if (d.enrolled === false || (d.typingEvaluation && d.typingEvaluation.modelAvailable === false)) {
+    if (channel === "mouse" && state.mouseUse && state.mouseUse.kind === "enrol") setMouseUse(null);   // reset meanwhile: the pad again
     state.notEnrolled = channel; state.error = null; refreshAllBadges(); return;
   }
   if (state.notEnrolled === channel) state.notEnrolled = null;   // its model is there now
@@ -345,6 +420,12 @@ function onVerdict(channel, r, sessionId) {
     state.mouseVerdict = { status: d.warmup ? "analyzing" : (d.isSuspicious ? "suspicious" : "genuine"),
       low: d.lowWindows, buffer: d.windowCount, bufferMax: d.bufferMax, lockAt: d.lockAt,
       mean: Math.round((d.meanScore || 0) * 100) };
+    // A model answers. A top-up that is open collects from these checks too (the answer says how far it is); an
+    // enrolment that was being collected is over.
+    var wasEnrol = !!state.mouseUse && state.mouseUse.kind === "enrol";
+    if (d.topUp && d.topUp.open) setMouseUse(useFromAnswer(d.topUp, "topup", !!d.topUp.ready));
+    else if (state.mouseUse) setMouseUse(null);
+    if (wasEnrol) refreshOnboarding();
   }
   dlog("[continuum-guard] " + channel + " verdict", JSON.stringify(channel === "keystroke" ? state.verdict : state.mouseVerdict));
   var scored = channel === "keystroke" ? Number(d.scoredWindowCount) > 0 : Number(d.windowCount) > 0;
@@ -488,7 +569,9 @@ async function finishSignIn(msg, sender) {
   var ob = d.onboarding || {};
   if (!studyOn()) {
     if (state.locked) openVerify();   // signed in again to lift the lock: the passkey next, never the enrolment
-    else if (!(ob.passkey && ob.keystroke && ob.mouse)) openEnrol();   // nothing to score before enrolment
+    // nothing to score before enrolment; the mouse asks for the page only for its pad, or once its samples of
+    // ordinary use wait for the passkey (while they are collected there is nothing to do there)
+    else if (!(ob.passkey && ob.keystroke && (ob.mouse || ob.mousePhase === "use" || ob.mousePhase === "training"))) openEnrol();
   }
 }
 function revoke(acc) {
@@ -527,6 +610,9 @@ api.storage.local.get(["cg_exclusions", "cg_progress", "cg_debug", "cg_study", "
     state.lockReason = p.lockReason || null;
     state.lockPasted = !!p.lockPasted;
     if (p.probation === true) probation = true;   // set by a step-up, ended only by a clean verdict
+    // the server keeps samples of ordinary use an hour at most: an older note of them says nothing any more
+    if (p.mouseUse && Date.now() - (p.mouseUse.at || 0) < 61 * 60000) state.mouseUse = p.mouseUse;
+    if (Number(p.useSnoozeUntil) > Date.now()) useSnoozeUntil = Number(p.useSnoozeUntil);
     if (Date.now() - (p.at || 0) < 10 * 60 * 1000) { state.verdict = p.verdict || null; state.mouseVerdict = p.mouseVerdict || null; }
   }
   // The gateway was away when this worker stopped: stay offline (nothing collected) and ask it now.
@@ -566,7 +652,7 @@ var _persistTimer = null;
 // it, and a suspicious verdict after that no longer re-challenged at once.
 function progressSnapshot() {
   return { user: connKey(), verdict: state.verdict, mouseVerdict: state.mouseVerdict, locked: state.locked, lockReason: state.lockReason, lockPasted: state.lockPasted,
-    probation: probation, at: Date.now() };
+    probation: probation, mouseUse: state.mouseUse, useSnoozeUntil: useSnoozeUntil, at: Date.now() };
 }
 function persistProgress(immediate) {
   if (immediate) {
@@ -653,6 +739,7 @@ function statusObj(tabId) {
     signInExpired: !!(signInDead && account && !studyOn()),   // the settings offer "Sign in again"
     bars: tabId != null ? { keystroke: barState("keystroke", tabId).text, mouse: barState("mouse", tabId).text } : null,
     useSample: { recording: !!(useRec && useRec.until > Date.now()), last: lastUseSample },
+    mouseUse: mouseUseInfo(),
   };
 }
 
@@ -665,7 +752,7 @@ var ICON_OFF = { 16: "icons/icon-off16.png", 32: "icons/icon-off32.png", 48: "ic
 // about 17 s of movement), then turns green when the server says it's the user, red when suspicious.
 // Progress is per tab (content.js "cg:progress"); verdicts are the user's (the last server reply).
 var MOUSE_NEED = 60;
-var COL_TRACK = "rgba(100,116,139,0.38)", COL_FILL = "#6366f1", COL_OK = "#16a34a", COL_BAD = "#dc2626";
+var COL_TRACK = "rgba(100,116,139,0.38)", COL_FILL = "#6366f1", COL_OK = "#16a34a", COL_BAD = "#dc2626", COL_ASK = "#d97706";
 var tabProgress = {};   // tabId -> { ks, mouse }
 var iconDrawn = {};     // tabId -> key of the last image set, so an unchanged picture is not redrawn
 if (api.tabs && api.tabs.onRemoved) api.tabs.onRemoved.addListener(function (tabId) { delete tabProgress[tabId]; delete iconDrawn[tabId]; });
@@ -682,6 +769,13 @@ function barState(channel, tabId) {
     var need = RECENT + 1;
     var n = v && v.status === "analyzing" ? Math.max(v.packet || 0, Math.min(p.ks, need - 1)) : Math.min(p.ks, need);
     return { frac: n / need, color: COL_FILL, text: Math.min(n, need) + "/" + need + " windows" };
+  }
+  // The mouse model is still being made from ordinary use: how far the collection is, then the wait for the passkey.
+  var mu = state.mouseUse;
+  if (mu && mu.kind === "enrol") {
+    if (mu.building) return { frac: 1, color: COL_FILL, text: "building your model" };
+    if (mu.ready) return { frac: 1, color: COL_ASK, text: "samples ready: confirm with your passkey" };
+    return { frac: Math.min(1, (mu.added * mu.per + mu.pending) / (mu.needed * mu.per)), color: COL_FILL, text: "learning from your use " + mu.added + "/" + mu.needed };
   }
   var mv = state.mouseVerdict;
   if (mv && mv.status === "genuine") return { frac: 1, color: COL_OK, text: "it's you" };
@@ -711,8 +805,11 @@ function drawBars(tabId) {
     try { actionSafe(api.action.setIcon, { tabId: tabId, imageData: { 16: barsImage(16, ks, ms), 32: barsImage(32, ks, ms) } }); }
     catch (e) { iconDrawn[tabId] = null; actionSafe(api.action.setIcon, { tabId: tabId, path: ICON_ON }); }
   }
-  actionSafe(api.action.setBadgeText, { tabId: tabId, text: "" });
-  actionSafe(api.action.setTitle, { tabId: tabId, title: title });
+  // samples of ordinary use wait for the passkey: a mark on the icon until they are confirmed
+  var mu = mouseUseInfo(), waiting = !!mu && mu.ready;
+  actionSafe(api.action.setBadgeText, { tabId: tabId, text: waiting ? "!" : "" });
+  if (waiting) actionSafe(api.action.setBadgeBackgroundColor, { tabId: tabId, color: COL_ASK });
+  actionSafe(api.action.setTitle, { tabId: tabId, title: waiting ? "Continuum Guard — your mouse samples are ready: confirm with your passkey" : title });
 }
 function setLogo(tabId, path) { iconDrawn[tabId] = null; actionSafe(api.action.setIcon, { tabId: tabId, path: path }); }
 
@@ -801,11 +898,14 @@ function broadcastAll(msg) {
 }
 function engageLock(reason, pasted) {
   stopUseRecording();   // no movement around a lock is ever a real-use sample
+  // the server drops the samples of ordinary use collected so far (ca-service lib/lock.js): the count starts again
+  if (state.mouseUse && !state.mouseUse.building) { state.mouseUse.added = 0; state.mouseUse.pending = 0; state.mouseUse.ready = false; }
   state.locked = true;
   state.lockReason = reason || "keystroke";
   state.lockPasted = !!pasted;
   newBufferEpoch();   // nothing collected before this lock is checked after it, however the lock comes to an end
   broadcastAll({ type: "cg:lock", pasted: state.lockPasted, bufferEpoch: bufferEpoch });
+  if (state.mouseUse) broadcastAll({ type: "cg:mouse-use", mouseUse: mouseUseInfo() });
   refreshAllBadges();
   persistProgress(true);
 }
@@ -845,7 +945,8 @@ api.runtime.onMessage.addListener(function (msg, sender, reply) {
 function onMessage(msg, sender, reply) {
   switch (msg.type) {
     case "cg:hello":
-      reply({ capture: captureInfo(), excluded: config.exclusions.indexOf(msg.origin) >= 0, locked: state.locked, lockPasted: state.lockPasted, gatewayOrigin: gatewayOrigin(), debug: debugLog, excludeTypes: excludeTypes, look: look, bufferEpoch: bufferEpoch });
+      reply({ capture: captureInfo(), excluded: config.exclusions.indexOf(msg.origin) >= 0, locked: state.locked, lockPasted: state.lockPasted, gatewayOrigin: gatewayOrigin(), debug: debugLog, excludeTypes: excludeTypes, look: look, bufferEpoch: bufferEpoch,
+        mouseUse: mouseUseInfo() });
       return true;
     case "cg:check": {
       // From a content script: { channel, sessionId, clientTs, bufferEpoch, body, windowKeys }.
@@ -915,6 +1016,20 @@ function onMessage(msg, sender, reply) {
       return;
     case "cg:enrolled":
       if (fromGatewayPage(sender, "/connect.html") || fromGatewayPage(sender, "/study.html")) { state.notEnrolled = null; refreshOnboarding(); }
+      return;
+    case "cg:topup-open":
+      // "Add samples" on the gateway's page, after its passkey: the server now collects the top-up from this
+      // extension's checks. What the pages hold was moved before that passkey, so they start again from nothing.
+      if (!fromGatewayPage(sender, "/connect.html") && !fromGatewayPage(sender, "/study.html")) return;
+      newBufferEpoch();
+      broadcastAll({ type: "cg:reset", bufferEpoch: bufferEpoch });
+      return;
+    case "cg:mouse-use-later":
+      // "Later" on a page's request for the passkey: silent on every page for ten minutes; the popup and the icon still say it.
+      if (!sender || !sender.tab) return;
+      useSnoozeUntil = Date.now() + 10 * 60000;
+      persistProgress(true);
+      broadcastAll({ type: "cg:mouse-use", mouseUse: mouseUseInfo() });
       return;
     case "cg:link-code":
       if (!fromGatewayPage(sender, "/connect.html")) return;

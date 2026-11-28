@@ -562,7 +562,11 @@ async function onboardingFor(uid, tenantKey) {
     else console.error(`[gateway] onboarding lookup for user ${uid} failed: HTTP ${r.status}`);
   } catch (e) { console.error(`[gateway] onboarding lookup for user ${uid} failed: ${e.message}`); }
   // keystrokeTraining: typing enrolment is complete and its model is being built from the queue.
-  return { passkey: pk, keystroke: !!ob.trained, keystrokeTraining: !!ob.keystrokeTraining, mouse: !!ob.mouseEnrolled };
+  // mousePhase (ca-service lib/mouse.js enrolPhase, 2026-11-27): "pad" while the pad's samples are missing, "use" while
+  // the rest is collected from the user's ordinary use, "confirm" once those samples wait for the passkey, then
+  // "training" and "enrolled". A client asks for the pad only in the first, and for the passkey in the third.
+  return { passkey: pk, keystroke: !!ob.trained, keystrokeTraining: !!ob.keystrokeTraining, mouse: !!ob.mouseEnrolled,
+    mousePhase: ob.mousePhase || (ob.mouseEnrolled ? "enrolled" : "pad"), mouseUse: ob.mouseUse || null };
 }
 
 // ---- TENANT REGISTRY ----
@@ -1329,12 +1333,24 @@ async function mayRegisterPasskey(req, res) {
 // The samples it stores wait outside the profile. They reach it at the end of the top-up (confirmTopUp, 2026-11-26),
 // which needs a step-up token of its own: a passkey verified after the samples were made. For one day the grant alone
 // let whoever sat down within its quarter of an hour finish the samples, and the profile learned them.
-const TOPUP_TTL_MS = 15 * 60000, TOPUP_MAX_SAMPLES = 8;
+// The mouse since 2026-11-27: a top-up's samples are the user's ordinary use, which no page records as a sample.
+// ca-service collects them from the user's checks while his top-up is open (lib/mouse.js openTopUp), so the passkey
+// that buys the grant also opens it there, for an hour. The grant lives as long, for a client that still makes its
+// samples on the pad. ca-service refuses to open one for a user with no trained profile or a locked account, and then
+// no grant is given either.
+const TOPUP_TTL_MS = 15 * 60000, MOUSE_TOPUP_TTL_MS = 60 * 60000, TOPUP_MAX_SAMPLES = 8;
 async function startTopUp(req, res, channel) {
   if (!(await takeStepUp(req))) return passkeyRequired(res, "Adding samples to a trained profile");
+  let opened = null;
+  if (channel === "mouse") {
+    const r = await fwd(`${CA_URL}/v1/mouse/topup/open`, "POST", { userId: req.uid }, caAssert(req));
+    if (r.status !== 200) return relay(res, r);
+    try { opened = JSON.parse(r.text); } catch (e) { opened = {}; }
+  }
+  const ttl = channel === "mouse" ? MOUSE_TOPUP_TTL_MS : TOPUP_TTL_MS;
   const token = crypto.randomBytes(24).toString("base64url");
-  await storage.putCeremony(token, { kind: "topup", uid: req.uid, channel, left: TOPUP_MAX_SAMPLES, until: Date.now() + TOPUP_TTL_MS }, TOPUP_TTL_MS);
-  res.json({ ok: true, topUpToken: token, expiresInMs: TOPUP_TTL_MS, maxSamples: TOPUP_MAX_SAMPLES });
+  await storage.putCeremony(token, { kind: "topup", uid: req.uid, channel, left: TOPUP_MAX_SAMPLES, until: Date.now() + ttl }, ttl);
+  res.json({ ok: true, topUpToken: token, expiresInMs: ttl, maxSamples: TOPUP_MAX_SAMPLES, ...(opened ? { open: true, topUp: opened.topUp || null } : {}) });
 }
 // An enrolment sample on its way to ca-service, for the SDK routes and the tenant API alike.
 async function enrol(req, res, channel) {
@@ -1364,8 +1380,10 @@ async function enrol(req, res, channel) {
 }
 // The end of a top-up: ca-service adds the waiting samples to the profile and rebuilds the model. Nothing of the
 // caller's body goes on, and the grant is not asked for: it is no proof of who is there now.
+// The end of a first mouse enrolment comes here too (2026-11-27): its samples of ordinary use wait at ca-service, and
+// the passkey is the user's word that the movement was his; ca-service then builds the first model.
 async function confirmTopUp(req, res, channel) {
-  if (!(await takeStepUp(req))) return passkeyRequired(res, "Adding samples to a trained profile");
+  if (!(await takeStepUp(req))) return passkeyRequired(res, "Adding the samples that wait to a profile");
   relay(res, await fwd(`${CA_URL}/v1/${channel}/topup/confirm`, "POST", { userId: req.uid }, caAssert(req)));
 }
 
@@ -1421,7 +1439,11 @@ app.post("/v1/sdk/mouse/topup/confirm", auth, (req, res) => confirmTopUp(req, re
 // top of that rule and moved the SDK away from the measured operating point.
 const MOUSE_STRIKES_TO_LOCK = 1;
 app.post("/v1/sdk/mouse/check", auth, async (req, res) => {
-  const r = await fwd(`${CA_URL}/v1/mouse/check`, "POST", { ...req.body, userId: req.uid }, caAssert(req));
+  // client: the extension when its own origin sends the check, as for the real-use sample below. ca-service collects the
+  // samples of ordinary use from one client at a time (two would give it the same movement twice), and takes this word
+  // for which one it is: never the caller's body.
+  const client = /^chrome-extension:\/\//.test(req.get("Origin") || "") ? "extension" : "sdk";
+  const r = await fwd(`${CA_URL}/v1/mouse/check`, "POST", { ...req.body, userId: req.uid, client }, caAssert(req));
   let d; try { d = JSON.parse(r.text); } catch (e) { return relay(res, r); }
   if (!d || !d.checked) return res.status(r.status).json(d);
   if (d.locked) {   // the account is locked (ca-service answered 423 and judged nothing): pass it on, signed suspicious
@@ -1589,6 +1611,7 @@ for (const [channel, what] of [["keystroke", "Deleting the typing profile"], ["m
 for (const modality of ["keystroke", "mouse"]) {
   app.post(`/v1/server/${modality}/check`, serverAuth, serverRoute(async (req, res) => {
     const body = { ...(req.body || {}), userId: req.uid };
+    delete body.client;   // an organisation's backend is no browser extension (ca-service lib/mouse.js useSourceAllows)
     if (modality === "keystroke") body.hasPasskey = await hasPasskey(req.uid, { stepUp: true });
     const r = await fwd(`${CA_URL}/v1/${modality}/check`, "POST", body, caAssert(req));
     let d; try { d = JSON.parse(r.text); } catch (e) { return relay(res, r); }

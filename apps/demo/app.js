@@ -170,7 +170,13 @@ async function passkeySetupGate(req, res, next) {
     // Second modality gate: after keystroke enrollment, a new user must also
     // enroll their mouse dynamics before using the system (mandatory, like the
     // 5-sample keystroke minimum). Onboarding order: passkey → keystroke → mouse.
-    if (!onboarding.mouseEnrolled) {
+    // Half of a mouse enrolment is the user's ordinary use of this app (2026-11-27): once the pad's samples are on
+    // file, Continuum collects the rest from the checks while he uses the pages, and the passkey then confirms them.
+    // So the gate holds only while the pad's samples are missing (mousePhase "pad"). Held until the model existed, as
+    // before, it would keep the user on the dashboard and the other half could never be given. A Continuum from before
+    // the phases says only mouseEnrolled.
+    const mousePadMissing = onboarding.mousePhase ? onboarding.mousePhase === "pad" : !onboarding.mouseEnrolled;
+    if (mousePadMissing) {
       if (req.path.startsWith("/api/")) {
         if (allowedApiPaths.has(req.path)) {
           return next();

@@ -392,7 +392,11 @@ app.get("/v1/keystroke/status/:userId", requireIdentity, aw(async (req, res) => 
 app.get("/v1/users/:userId/onboarding", requireIdentity, aw(async (req, res) => {
   const status = await ks.getUserTypingStatus(uid(req), db);
   // keystrokeTraining: the model is being built; clients treat typing enrolment as done meanwhile.
-  res.json({ trained: !!status.trained, keystrokeTraining: (await keystrokeTraining(uid(req), status)).training, mouseEnrolled: await mouse.mouseEnrolled(uid(req)) });
+  // mousePhase: where the mouse enrolment stands (lib/mouse.js enrolPhase), so a client asks for the pad only while
+  // its samples are missing, and for the passkey once the samples of ordinary use are there.
+  const ms = await mouse.mouseStatus(uid(req));
+  res.json({ trained: !!status.trained, keystrokeTraining: (await keystrokeTraining(uid(req), status)).training, mouseEnrolled: ms.enrolled, mousePhase: ms.phase,
+    mouseUse: { added: ms.useAdded, needed: ms.useNeeded } });
 }));
 
 // ---- keystroke: enroll / check / submit / contribute / reset / retrain ----
@@ -897,7 +901,16 @@ app.post("/v1/mouse/enroll", requireIdentity, channelOn("mouse"), async (req, re
   }
   catch (err) { return sendError(res, "mouse-enroll", err); }
 });
-// The end of a mouse top-up (lib/mouse.js confirmTopUp): the caller must have verified the passkey for this very request.
+// A trained user's mouse top-up opens (lib/mouse.js openTopUp): the caller must have verified the passkey for this very
+// request. For an hour the user's checks also give samples of his ordinary use.
+app.post("/v1/mouse/topup/open", requireIdentity, channelOn("mouse"), async (req, res) => {
+  try {
+    if (await refuseIfLocked(res, uid(req))) return;
+    const r = await mouse.openTopUp(uid(req)); res.status(r.status).json(r.body);
+  } catch (err) { return sendError(res, "mouse-topup-open", err); }
+});
+// The end of a mouse top-up, or of a first enrolment (lib/mouse.js confirmTopUp): the caller must have verified the
+// passkey for this very request.
 app.post("/v1/mouse/topup/confirm", requireIdentity, channelOn("mouse"), async (req, res) => {
   try {
     if (await refuseIfLocked(res, uid(req))) return;
@@ -907,7 +920,9 @@ app.post("/v1/mouse/topup/confirm", requireIdentity, channelOn("mouse"), async (
 app.post("/v1/mouse/check", requireIdentity, channelOn("mouse"), async (req, res) => {
   try {
     if (await lockedAnswer(res, uid(req), "mouse")) return;
-    const r = await mouse.checkMouse(uid(req), req.body.windows, req.body.study);
+    // client: the gateway's word for where the check comes from (the browser extension's own origin, or anything
+    // else), for the samples of ordinary use (lib/mouse.js useSourceAllows)
+    const r = await mouse.checkMouse(uid(req), req.body.windows, req.body.study, req.body.client === "extension" ? "extension" : "sdk");
     if (r.body && r.body.checked) {
       r.body.riskToken = signRisk(uid(req), riskLevel(r.body.warmup, r.body.isSuspicious), "mouse");
     }

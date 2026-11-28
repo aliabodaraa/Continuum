@@ -67,8 +67,12 @@ never lifted automatically; tell participants to resume after typing something p
    pseudonym, condition "The participant (genuine)". Save. If an account is signed in on this browser and it is locked,
    "Save" is off until its owner verifies with the passkey (since 2026-11-26: the study's settings change who the user
    is, and saving them lifted that account's lock). A participant's own lock does not stop the next "Save".
-3. "Open enrolment page": the participant creates the passkey, types the five texts and does the eight mouse
-   samples. Training runs on the server (a few minutes).
+3. "Open enrolment page": the participant creates the passkey, types the five texts and does the four mouse
+   samples of the pad. The other four mouse samples are the participant's ordinary browsing (since 2026-11-27):
+   the page says to close it and browse as usual, the extension's checks give the samples (about ten minutes of
+   use), and a small request on the page then opens the enrolment page once more for the passkey that confirms
+   them. The mouse model exists only after that confirmation; until then mouse checks are not scored. Training
+   runs on the server (a few minutes for typing, seconds for the mouse).
 
 ## Impostor sessions
 

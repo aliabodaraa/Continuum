@@ -20,7 +20,7 @@ const SITE = "http://demo.test";                 // pk_demo's website (from DEMO
 
 // ---- stub ca-service and passkey-service. An enrolment sample is recorded as ca-service received it; a sample that
 // says refuse is answered 422, as a sample that fails ca-service's checks is.
-const stub = { enrols: [], confirms: [] };
+const stub = { enrols: [], confirms: [], opens: [], refuseOpen: false, checks: [] };
 const stubServer = http.createServer((req, res) => {
   let body = "";
   req.on("data", (c) => { body += c; });
@@ -37,8 +37,15 @@ const stubServer = http.createServer((req, res) => {
       stub.confirms.push({ channel: c[1], body: JSON.parse(body || "{}") });
       return send(202, { ok: true, training: true });
     }
+    // a mouse top-up opens at ca-service (2026-11-27), unless the test says this user has no trained profile
+    if (req.url === "/v1/mouse/topup/open") {
+      stub.opens.push(JSON.parse(body || "{}"));
+      return stub.refuseOpen ? send(409, { ok: false, error: "not_enrolled" })
+        : send(200, { ok: true, open: true, expiresInMs: 3600000, topUp: { added: 0, needed: 4, pendingWindows: 0, sampleWindows: 55 } });
+    }
+    if (req.url === "/v1/mouse/check") { stub.checks.push(JSON.parse(body || "{}")); return send(200, { ok: true, checked: false, enrolled: false, learning: true, phase: "use", use: { added: 1, needed: 4 } }); }
     if (/^\/v1\/users\/\d+\/passkeys$/.test(req.url)) return send(200, { hasPasskey: true });
-    if (/^\/v1\/users\/\d+\/onboarding$/.test(req.url)) return send(200, {});
+    if (/^\/v1\/users\/\d+\/onboarding$/.test(req.url)) return send(200, stub.onboarding || {});
     if (req.url === "/v1/auth/complete") return send(200, { verified: true });
     if (req.url === "/v1/mouse/use-anchor") return send(200, { offer: false });
     if (req.url === "/v1/lock/clear") return send(200, { ok: true });
@@ -203,6 +210,75 @@ test("SDK: the end of a top-up needs a passkey of its own, verified after the sa
   const typing = await verify(t);
   assert.equal((await sdk("/v1/sdk/keystroke/topup/confirm", { stepUpToken: typing.d.stepUpToken }, t)).status, 202);
   assert.equal(stub.confirms[before + 1].channel, "keystroke");
+});
+
+test("the mouse: the passkey that buys the grant opens the top-up at ca-service, for the session's user and for an hour", async () => {
+  const t = await session("user-open");
+  const s = await sdk("/v1/sdk/session", { siteKey: "pk_demo", externalId: "user-open" });
+  const before = stub.opens.length;
+  assert.equal((await sdk("/v1/sdk/mouse/topup", {}, t)).status, 403);
+  assert.equal(stub.opens.length, before, "no passkey: nothing opens");
+  const g = await sdk("/v1/sdk/mouse/topup", { stepUpToken: (await verify(t)).d.stepUpToken, userId: 999999, until: "for ever" }, t);
+  assert.equal(g.status, 200, JSON.stringify(g.d));
+  assert.equal(g.d.open, true);
+  assert.equal(g.d.expiresInMs, 60 * 60000);
+  assert.deepEqual(g.d.topUp, { added: 0, needed: 4, pendingWindows: 0, sampleWindows: 55 });
+  assert.equal(stub.opens.length, before + 1);
+  assert.deepEqual(stub.opens[before], { userId: s.d.userId }, "only the session's user goes on");
+  // typing: nothing opens at ca-service, and its grant lasts a quarter of an hour as before
+  const k = await sdk("/v1/sdk/keystroke/topup", { stepUpToken: (await verify(t)).d.stepUpToken }, t);
+  assert.equal(k.status, 200, JSON.stringify(k.d));
+  assert.equal(k.d.expiresInMs, 15 * 60000);
+  assert.equal(k.d.open, undefined);
+  assert.equal(stub.opens.length, before + 1);
+  // ca-service refuses (no trained profile, a locked account): its answer goes back and no grant is given
+  stub.refuseOpen = true;
+  try {
+    const no = await sdk("/v1/sdk/mouse/topup", { stepUpToken: (await verify(t)).d.stepUpToken }, t);
+    assert.equal(no.status, 409, JSON.stringify(no.d));
+    assert.equal(no.d.error, "not_enrolled");
+    assert.equal(no.d.topUpToken, undefined);
+    const viaBackend = await server("/mouse/topup", "user-open", { stepUpToken: (await server("/passkey/auth/complete", "user-open", { origin: SITE, challengeId: 1, assertion: { id: "x" } })).d.stepUpToken });
+    assert.equal(viaBackend.status, 409, JSON.stringify(viaBackend.d));
+  } finally { stub.refuseOpen = false; }
+});
+
+test("a mouse check says which client sent it: the extension by its origin, never by the caller's body", async () => {
+  const t = await session("user-client");
+  const check = async (origin, body) => {
+    const r = await fetch(GW + "/v1/sdk/mouse/check", { method: "POST", headers: { "Content-Type": "application/json", Origin: origin, Authorization: "Bearer " + t }, body: JSON.stringify(body) });
+    return { status: r.status, d: await r.json().catch(() => ({})) };
+  };
+  const before = stub.checks.length;
+  const fromSite = await check(SITE, { windows: "w", client: "extension" });
+  assert.equal(fromSite.status, 200, JSON.stringify(fromSite.d));
+  assert.equal(fromSite.d.learning, true, "the answer of a check that scored nothing goes back as it is");
+  assert.deepEqual(fromSite.d.use, { added: 1, needed: 4 });
+  assert.equal(stub.checks[before].client, "sdk", "a website's page is not the extension, whatever it writes");
+  assert.equal(stub.checks[before].windows, "w");
+  const viaBackend = await server("/mouse/check", "user-client", { windows: "w", client: "extension" });
+  assert.equal(viaBackend.status, 200, JSON.stringify(viaBackend.d));
+  assert.equal("client" in stub.checks[before + 1], false, "nor is an organisation's backend");
+});
+
+test("the onboarding answer passes on where the mouse enrolment stands", async () => {
+  const at = async (id) => { const r = await sdk("/v1/sdk/session", { siteKey: "pk_demo", externalId: id }); return r.d.onboarding; };
+  try {
+    stub.onboarding = { trained: true, mouseEnrolled: false, mousePhase: "use", mouseUse: { added: 1, needed: 4 } };
+    let ob = await at("user-phase");
+    assert.equal(ob.mouse, false);
+    assert.equal(ob.mousePhase, "use");
+    assert.deepEqual(ob.mouseUse, { added: 1, needed: 4 });
+    stub.onboarding = { trained: true, mouseEnrolled: true, mousePhase: "enrolled", mouseUse: { added: 0, needed: 4 } };
+    ob = await at("user-phase");
+    assert.equal(ob.mouse, true);
+    assert.equal(ob.mousePhase, "enrolled");
+    // a ca-service from before the phases: read from what it does say
+    stub.onboarding = { trained: true, mouseEnrolled: true };
+    assert.equal((await at("user-phase")).mousePhase, "enrolled");
+    stub.onboarding = { trained: true, mouseEnrolled: false };
+    assert.equal((await at("user-phase")).mousePhase, "pad");
+  } finally { stub.onboarding = null; }
 });
 
 test("tenant API: the end of a top-up needs the step-up token of a second verification", async () => {

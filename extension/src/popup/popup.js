@@ -101,11 +101,19 @@ function refresh() {
     // A channel the organisation turned off is not enrolled (the enrolment page skips it), so it is not missing: the button
     // stayed for good before 2026-11-25.
     var chOff = s.disabled || {};
-    var incomplete = (ob && !(ob.passkey && (chOff.keystroke || ob.keystroke || ksBuilding) && (chOff.mouse || ob.mouse)))
+    // Half of the mouse enrolment is collected from ordinary use (2026-11-27): once the pad's samples are on file
+    // nothing is missing that the enrolment page could ask for, until those samples are ready for the passkey.
+    var mu = s.mouseUse || null;
+    var mouseUnderWay = !!(mu && mu.kind === "enrol") || !!(ob && ["use", "confirm", "training"].indexOf(ob.mousePhase) >= 0);
+    var incomplete = (ob && !(ob.passkey && (chOff.keystroke || ob.keystroke || ksBuilding) && (chOff.mouse || ob.mouse || mouseUnderWay)))
       || (!!s.notEnrolled && !chOff[s.notEnrolled] && !(s.notEnrolled === "keystroke" && ksBuilding));
+    var confirmDue = !incomplete && !!mu && mu.ready;
     // Not while locked (the enrolment page asked for the passkey first, then the lock again) nor while the server cannot be
     // reached (the page cannot load).
-    show("enrolBtn", incomplete && !s.locked && !s.offline);
+    show("enrolBtn", (incomplete || confirmDue) && !s.locked && !s.offline);
+    var enrolLabel = confirmDue ? "Confirm with passkey" : "Finish enrolment";
+    q("enrolBtn").setAttribute("data-t", enrolLabel);
+    q("enrolBtn").textContent = T(enrolLabel);
 
     // The banner.
     var vd = q("verdict"), cls = "", txt;
@@ -119,6 +127,8 @@ function refresh() {
         : "Chrome blocks extensions on this page. Open a normal website.");
     }
     else if (incomplete) { txt = T("Finish enrolment to start: {what}", { what: s.notEnrolled ? T("the server has no {ch} profile yet", { ch: T(s.notEnrolled) }) : T("passkey, typing and mouse") }); }
+    else if (confirmDue) { txt = mu.kind === "topup" ? T("Your extra mouse samples are ready: confirm with your passkey") : T("Your mouse samples are ready: confirm with your passkey to finish"); cls = "v-warn"; }
+    else if (mu && mu.building) { txt = T("⏳ Your mouse model is being built (about a minute). Mouse protection starts by itself."); }
     else if (ksBuilding) { txt = T("⏳ Your typing model is being built (about a minute). Typing protection starts by itself."); }
     // Every channel that is on has a model that cannot score right now: never "Protected" then either.
     else if (noneChecked(s)) { txt = T("⚠ The checks are unavailable right now: nothing is checked"); cls = "v-warn"; }
@@ -140,7 +150,9 @@ function refresh() {
     if (s.showVerdict) {
       var bars = s.bars || {}, off = s.disabled || {}, un = s.unavailable || {};
       q("keys").textContent = off.keystroke ? T("off (organisation setting)") : s.offline ? T("not checked (server unreachable)") : un.keystroke ? T("not checked (model unavailable)") : ksBuilding ? T("building your model…") : keysText(s.verdict, bars.keystroke);
-      q("mouse").textContent = off.mouse ? T("off (organisation setting)") : s.offline ? T("not checked (server unreachable)") : un.mouse ? T("not checked (model unavailable)") : mouseText(s.mouseVerdict, bars.mouse);
+      q("mouse").textContent = off.mouse ? T("off (organisation setting)") : s.offline ? T("not checked (server unreachable)") : un.mouse ? T("not checked (model unavailable)")
+        : mu && mu.kind === "enrol" ? (mu.building ? T("building your model…") : mu.ready ? T("samples ready: confirm with your passkey") : T("learning from your use: {a} of {n} samples", { a: mu.added, n: mu.needed }))
+        : mouseText(s.mouseVerdict, bars.mouse) + (mu && mu.kind === "topup" ? T(" · extra samples {a}/{n}", { a: mu.added, n: mu.needed }) : "");
     }
 
     // Learning from real use, stage 1: a sample being recorded after a passkey, or how the last one went.

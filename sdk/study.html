@@ -94,6 +94,19 @@
             if (!r.ok) throw new Error(r.error || "registration refused");
             status("Registered. Follow the steps in the Continuum window.", "ok");
             loadGuard(true);
+            // Half of the mouse enrolment is the participant's ordinary use (2026-11-27): after the pad the extension's
+            // checks give the rest, and this page is opened again for the passkey that confirms those samples.
+            whenReady(function () {
+              var G = window.Continuum, me = G.mouseEnrolment ? G.mouseEnrolment() : {};
+              if (me.phase === "use") status("The pad is done. Close this tab and browse as usual: the extension asks for the passkey once the rest of the mouse samples are collected.", "ok");
+              else if (me.phase === "confirm" || me.phase === "training") {
+                status("One last step: confirm the mouse samples with the passkey.", "ok");
+                G.confirmMouseSamples(function () {
+                  status("Enrolment complete. You can close this tab.", "ok");
+                  try { window.postMessage({ type: "continuum-ext-enrolled" }, location.origin); } catch (e) {}
+                });
+              }
+            });
           })
           .catch(function (e) { status("Could not register: " + e.message, "bad"); });
         return;

@@ -78,7 +78,9 @@ test.before(async () => {
   base = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ["server.js"], {
     cwd: ROOT, stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, PORT: String(port), STORAGE: "sqlite", DB_PATH, NODE_ENV: "test", LOG_FORMAT: "", TRAINING_POLL_MS: "200",
+    // MOUSE_ENROL_USE_SAMPLES=0: the enrolment of eight pad samples, which these tests use to get a trained profile
+    // (the enrolment with half of its samples from ordinary use has its own tests, test/enrolUse.test.js)
+    env: { ...process.env, PORT: String(port), STORAGE: "sqlite", DB_PATH, NODE_ENV: "test", LOG_FORMAT: "", TRAINING_POLL_MS: "200", MOUSE_ENROL_USE_SAMPLES: "0",
       MOUSE_USE_SAMPLES: "on", MOUSE_LIVE_CAPTURE_USERS: "5001, 5009", GATEWAY_JWKS_URI: `${stubUrl}/jwks.json`, MODEL_INFER_URL: stubUrl,
       MODEL_API_URL: stubUrl },
   });
@@ -240,7 +242,7 @@ test("switched off, the default since stage 2: a passkey gets no offer and recor
   delete env.MOUSE_USE_SAMPLES;
   const stubUrl = `http://127.0.0.1:${stub.address().port}`;
   const off = spawn(process.execPath, ["server.js"], { cwd: ROOT, stdio: "ignore",
-    env: { ...env, PORT: String(port), STORAGE: "sqlite", DB_PATH, NODE_ENV: "test", LOG_FORMAT: "", GATEWAY_JWKS_URI: `${stubUrl}/jwks.json`,
+    env: { ...env, PORT: String(port), STORAGE: "sqlite", DB_PATH, NODE_ENV: "test", LOG_FORMAT: "", MOUSE_ENROL_USE_SAMPLES: "0", GATEWAY_JWKS_URI: `${stubUrl}/jwks.json`,
       MODEL_INFER_URL: stubUrl, MODEL_API_URL: stubUrl } });
   try {
     let up = false;

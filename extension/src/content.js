@@ -173,6 +173,7 @@
     // Don't leave a stuck lock overlay behind, and clear the injection guard so a fresh content script
     // can take over.
     try { hideLock(); } catch (e) {}
+    try { hideUseToast(); } catch (e) {}
     try { window.__cgGuardActive = false; } catch (e) {}
   }
   function safeSend(msg, cb) {
@@ -197,6 +198,7 @@
   // pasted: the lock came from more pastes into one field than the organisation allows, not from the rhythm.
   function showLock(pasted) {
     if (lockEl || dead) return;
+    hideUseToast();
     clearCapture();   // collected before the lock: never sent after it
     if (onGatewayPage() || isAuthOrigin(origin)) {
       // never lock the step-up's own pages, nor a sign-in page a passkey ceremony hands off to
@@ -266,6 +268,35 @@
   }
   function hideLock() { if (lockEl) { try { lockEl.remove(); } catch (e) {} lockEl = null; } }
 
+  // ---- the request for the passkey once the mouse samples of ordinary use are ready (background.js state.mouseUse) ----
+  // Half of a mouse enrolment, and a top-up, are collected by the server from this extension's checks. When they are
+  // ready the passkey is needed once: a small card at the top of the page says so and opens the gateway's page. It
+  // covers nothing and blocks nothing; "Later" silences it on every page for ten minutes.
+  var useToast = null;
+  function hideUseToast() { if (useToast) { try { useToast.remove(); } catch (e) {} useToast = null; } }
+  function showUseToast(kind) {
+    if (useToast || dead || lockEl || onGatewayPage() || isAuthOrigin(origin)) return;
+    var dark = lookDark(), rtl = lookLang() === "ar";
+    useToast = document.createElement("div");
+    useToast.id = "__cgUseToast";
+    useToast.setAttribute("dir", rtl ? "rtl" : "ltr"); useToast.setAttribute("lang", lookLang()); useToast.setAttribute("role", "status");
+    useToast.setAttribute("style",
+      "position:fixed;top:16px;" + (rtl ? "left" : "right") + ":16px;z-index:2147483646;width:320px;max-width:calc(100vw - 32px);box-sizing:border-box;padding:14px 16px;border-radius:16px;"
+      + "background:" + (dark ? "#111a2e" : "#ffffff") + ";color:" + (dark ? "#e5e9f5" : "#0f172a") + ";border:1px solid " + (dark ? "rgba(255,255,255,.14)" : "rgba(15,23,42,.12)")
+      + ";box-shadow:0 18px 44px -18px rgba(0,0,0,.55);font:13px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,Tahoma,sans-serif;text-align:start;");
+    useToast.innerHTML = '<div style="font-weight:800;font-size:14px;margin-bottom:4px"></div><div style="color:' + (dark ? "#94a3b8" : "#64748b") + ';margin-bottom:11px"></div>'
+      + '<div style="display:flex;gap:8px"><button id="__cgUseGo" style="background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;border:0;border-radius:10px;padding:8px 13px;font:700 12.5px system-ui,Tahoma,sans-serif;cursor:pointer"></button>'
+      + '<button id="__cgUseLater" style="background:transparent;color:inherit;border:1px solid ' + (dark ? "rgba(255,255,255,.22)" : "rgba(15,23,42,.2)") + ';border-radius:10px;padding:8px 13px;font:700 12.5px system-ui,Tahoma,sans-serif;cursor:pointer"></button></div>';
+    useToast.children[0].textContent = T("Continuum Guard: your mouse samples are ready");
+    useToast.children[1].textContent = kind === "topup" ? T("Confirm with your passkey to add them to your mouse model.") : T("Confirm with your passkey to finish setting up your mouse protection.");
+    useToast.querySelector("#__cgUseGo").textContent = T("Confirm with passkey");
+    useToast.querySelector("#__cgUseLater").textContent = T("Later");
+    useToast.querySelector("#__cgUseGo").addEventListener("click", function () { hideUseToast(); safeSend({ type: "cg:open-enrol" }); });
+    useToast.querySelector("#__cgUseLater").addEventListener("click", function () { hideUseToast(); safeSend({ type: "cg:mouse-use-later" }); });
+    (document.body || document.documentElement).appendChild(useToast);
+  }
+  function applyMouseUse(mu) { if (mu && mu.ask) showUseToast(mu.kind); else hideUseToast(); }
+
   // The gateway's pages post their outcome into their own window; this relays it to the worker, which
   // trusts it only when sender.url is the gateway's page (Chrome sets it; a page cannot fake it).
   window.addEventListener("message", function (ev) {
@@ -278,6 +309,7 @@
     else if (d.type === "continuum-ext-use-consent") safeSend({ type: "cg:use-consent", consent: d.consent === true });
     else if (d.type === "continuum-ext-link") safeSend({ type: "cg:link-code", link: String(d.link || ""), code: String(d.code || "") });
     else if (d.type === "continuum-ext-enrolled") safeSend({ type: "cg:enrolled" });
+    else if (d.type === "continuum-ext-topup-open") safeSend({ type: "cg:topup-open" });
   });
 
   // The worker's answer to a hello is everything a page follows: whether it collects at all (nobody signed in, the
@@ -290,6 +322,7 @@
     if (res.look && res.look.lang) look = res.look;   // before showLock, so the gateway is never locked
     adoptEpoch(res.bufferEpoch);
     setCapture(res.capture);
+    applyMouseUse(res.mouseUse);
   }
   // Self-heal: a page can miss the worker's messages (a background tab while the passkey is verified elsewhere, a page
   // kept in the back/forward cache, a frozen tab). Shown again, or told by the worker that its check was refused, it
@@ -337,6 +370,7 @@
     if (msg.type === "cg:unlock") { hideLock(); adoptEpoch(msg.bufferEpoch); }
     if (msg.type === "cg:use-sample-start" && msg.epoch) useRec = { epoch: msg.epoch, until: Number(msg.until) || 0, events: [] };
     if (msg.type === "cg:use-sample-stop") useRec = null;
+    if (msg.type === "cg:mouse-use") applyMouseUse(msg.mouseUse);
     if (msg.type === "cg:gateway-unreachable") showGatewayError(msg.message || "Can't reach the Continuum server");
     if (msg.type === "cg:sign-in-needed") showSignInNeeded(msg.message);
     if (msg.type === "cg:reset") { clearCapture(); if (msg.bufferEpoch) bufferEpoch = msg.bufferEpoch; }   // fresh evidence after a verified step-up

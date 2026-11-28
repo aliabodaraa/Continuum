@@ -10,6 +10,12 @@ async function setLocked(userId) {
       "ON CONFLICT(user_id) DO UPDATE SET locked_at = CURRENT_TIMESTAMP",
     userId,
   );
+  // No movement from around a lock is learned (2026-11-27): the mouse samples waiting for a passkey to confirm them,
+  // and the windows collected toward the next one (lib/mouse.js collectUse), are dropped. The lock says the session
+  // may not have been the user's, and the passkey that lifts it proves who is there afterwards, not who moved before.
+  await db.run("DELETE FROM mouse_topup_samples WHERE user_id = ?", userId);
+  await db.run("DELETE FROM mouse_use_windows WHERE user_id = ?", userId);
+  await db.run("DELETE FROM decision_state WHERE user_id = ? AND key = 'mouse_use_extension'", userId);
 }
 
 async function clearLocked(userId) {

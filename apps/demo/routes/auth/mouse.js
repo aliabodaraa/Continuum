@@ -49,7 +49,9 @@ router.post("/topup", requireAuth, requireFreshPasskey, async (req, res, next) =
     const r = await ca.mouseTopUp(req.session.userId, stepUpToken);
     if (r.status !== 200 || !r.data || !r.data.topUpToken) return res.status(r.status === 200 ? 502 : r.status).json(r.data || {});
     req.session.topUp = { ...(req.session.topUp || {}), mouse: { token: r.data.topUpToken, until: Date.now() + Number(r.data.expiresInMs || 0) } };
-    res.json({ ok: true, expiresInMs: r.data.expiresInMs });
+    // open (2026-11-27): Continuum collects this top-up's samples from the user's ordinary use, so the page shows how
+    // far that is and needs no pad. The grant itself still never reaches the page.
+    res.json({ ok: true, expiresInMs: r.data.expiresInMs, open: !!r.data.open, topUp: r.data.topUp || null });
   } catch (e) { next(e); }
 });
 

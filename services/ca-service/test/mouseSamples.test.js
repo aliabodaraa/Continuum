@@ -81,8 +81,10 @@ test.before(async () => {
   base = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ["server.js"], {
     cwd: ROOT, stdio: ["ignore", "pipe", "pipe"],
+    // MOUSE_ENROL_USE_SAMPLES=0: the enrolment of eight pad samples, which these tests use to get a trained profile
+    // (the enrolment with half of its samples from ordinary use has its own tests, test/enrolUse.test.js)
     env: { ...process.env, PORT: String(port), STORAGE: "sqlite", DB_PATH, NODE_ENV: "test", LOG_FORMAT: "", TRAINING_POLL_MS: "200",
-      GATEWAY_JWKS_URI: `${stubUrl}/jwks.json`, MODEL_INFER_URL: stubUrl, MODEL_API_URL: stubUrl },
+      MOUSE_ENROL_USE_SAMPLES: "0", GATEWAY_JWKS_URI: `${stubUrl}/jwks.json`, MODEL_INFER_URL: stubUrl, MODEL_API_URL: stubUrl },
   });
   server.stdout.on("data", (d) => { log += d; });
   server.stderr.on("data", (d) => { log += d; });

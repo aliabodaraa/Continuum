@@ -63,6 +63,10 @@ const TABLES = [
   // passkey. They wait here, where no query that builds a profile looks, until the last one of the top-up arrives; an
   // unfinished top-up is deleted from here and never reaches a model.
   ["mouse_topup_samples", `id ID, user_id USERID NOT NULL, windows TEXT NOT NULL, window_count INT NOT NULL, created_at NOWTEXT`],
+  // The distinct windows of a user's checks while samples of ordinary use are being collected (lib/mouse.js collectUse,
+  // 2026-11-27: half of an enrolment, and a top-up). `hash` keeps a window from being taken twice, and `used` marks the
+  // ones a sample was cut from. Deleted when the samples are confirmed, at a lock, at a reset and after the sitting.
+  ["mouse_use_windows", `id ID, user_id USERID NOT NULL, hash TEXT NOT NULL, win TEXT NOT NULL, used INT NOT NULL DEFAULT 0, created_at NOWTEXT`],
   // LEARNING FROM REAL USE, stage 1 (lib/mouseUse.js, the owner's plan of 2026-10-23): samples of ordinary mouse use
   // recorded right after a verified passkey, stored and never trained on yet. Separate tables, so no query that builds
   // a profile from mouse_samples can pick them up.
@@ -111,6 +115,8 @@ const INDEXES = [
   "CREATE INDEX IF NOT EXISTS idx_jobs_user ON training_jobs(user_id, modality, state)",
   "CREATE INDEX IF NOT EXISTS idx_mouse_decisions_user ON mouse_decisions(user_id, id)",
   "CREATE INDEX IF NOT EXISTS idx_mouse_topup_samples_user ON mouse_topup_samples(user_id, id)",
+  "CREATE UNIQUE INDEX IF NOT EXISTS uq_mouse_use_windows ON mouse_use_windows(user_id, hash)",
+  "CREATE INDEX IF NOT EXISTS idx_mouse_use_windows_user ON mouse_use_windows(user_id, used, id)",
   "CREATE INDEX IF NOT EXISTS idx_mouse_use_anchors_user ON mouse_use_anchors(user_id, id)",
   "CREATE INDEX IF NOT EXISTS idx_mouse_use_samples_user ON mouse_use_samples(user_id, id)",
   "CREATE INDEX IF NOT EXISTS idx_mouse_live_windows_user ON mouse_live_windows(user_id, id)",

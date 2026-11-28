@@ -182,7 +182,7 @@
 
   // ---------- Shadow-DOM UI ----------
   var shadow, rootEl, logoEl, sumEl, sumDotEl, KS = null, MS = null;
-  var kbEl, ksToggleEl, mouseEl, toggleEl, modalEl, modalErrEl, modalBtnEl, wizEl, learnEl, useEl, cfmEl;
+  var kbEl, ksToggleEl, mouseEl, toggleEl, modalEl, modalErrEl, modalBtnEl, wizEl, learnEl, useEl, museEl, cfmEl;
   function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
   // Line icons (24 x 24, stroked), the same family as the gateway's pages.
   var ICON = {
@@ -506,6 +506,20 @@
     useEl.querySelector(".go").addEventListener("click", startUseSample);
     useEl.querySelector(".gh").addEventListener("click", function () { useOffer = null; hideUse(); });
     rootEl.appendChild(useEl);
+    // Samples of ordinary use being collected (half of a mouse enrolment, or a top-up): how far it is, then the passkey
+    // (drawMouseUse). Top right, clear of the panel.
+    museEl = el("div", "learn"); museEl.setAttribute("role", "status"); museEl.id = "cgmuse";
+    museEl.style.right = "16px"; museEl.style.top = "16px";
+    museEl.innerHTML = '<div class="lt"><span class="li">' + svg("mouse") + '</span><span class="ltt"></span></div><div class="lm"></div>'
+      + '<div class="lp"><i></i></div><div class="lb"><button class="go" type="button"></button><button class="gh" type="button"></button></div>'
+      + '<div class="le" style="display:none;margin-top:8px;font-size:12px;color:#dc2626"></div>';
+    museEl.querySelector(".go").addEventListener("click", function () { confirmMouseUse(museEl.querySelector(".le"), this); });
+    museEl.querySelector(".gh").addEventListener("click", function () {
+      if (mouseUse && mouseUse.ready) useReadyLater = true;
+      else { useCardHidden = true; try { sessionStorage.setItem(SS_USE_HIDE, "1"); } catch (e) {} }
+      drawMouseUse();
+    });
+    rootEl.appendChild(museEl);
     // Keep the prompt glued to the field as the page scrolls/resizes.
     window.addEventListener("scroll", positionLearn, true);
     window.addEventListener("resize", positionLearn);
@@ -549,6 +563,7 @@
       each("[data-ta]", function (n) { n.setAttribute("aria-label", t(n.getAttribute("data-ta"))); });
       if (KS && KS.state) drawRow(KS);
       if (MS && MS.state) drawRow(MS);
+      drawMouseUse();
       updateSummary();
     });
   }
@@ -640,6 +655,7 @@
   function showModal(modality, verdict) {
     // A lock: no movement from here on is the user's until the passkey says so.
     abortUseSample();
+    if (museEl) museEl.style.display = "none";   // the server drops what was collected around a lock (drawMouseUse)
     // The adaptive prompt sits above every window of the panel, and its sample would be refused while locked (2026-11-25).
     hideLearn();
     stepUpReason = modality === "mouse" ? "mouse" : "keystroke";
@@ -750,7 +766,8 @@
       var r = await reqJson(kind === "mouse" ? EP.mouseTopUp : EP.ksTopUp, "POST", MODE === "gateway" ? { stepUpToken: verified.stepUpToken } : {});
       if (!r.ok) throw new Error((r.d && (r.d.note || r.d.error)) || t("Verification failed"));
       topUpUntil[kind] = Date.now() + (Number(r.d && r.d.expiresInMs) || 15 * 60000);
-      return { token: (r.d && r.d.topUpToken) || null };
+      // open: the server collects this top-up's samples from the user's ordinary use (the mouse, beginMouseTopUp)
+      return { token: (r.d && r.d.topUpToken) || null, open: !!(r.d && r.d.open), topUp: (r.d && r.d.topUp) || null };
     } catch (err) {
       errEl.textContent = (err && err.message) || t("Verification failed");
       errEl.style.display = "block";
@@ -813,6 +830,12 @@
       if (mouseTracker) mouseTracker.reset(); lastMouseEvents = 0;
       lastKsPct = null; lastMousePct = null;   // the verdict that caused the lock is over: no stale score beside the next "analyzing"
       locked = false; onProbation = true; hideModal(); setKb("ok", "verified ✓"); if (mouseOn) setMouseRow("ok", "watching");
+      // The lock dropped the samples of ordinary use collected so far (the server): the collection starts again.
+      if (mouseUse && !mouseUse.building) {
+        mouseUse.added = 0; mouseUse.pending = 0; mouseUse.ready = false; useReadyLater = false;
+        if (obState && mouseUse.kind === "enrol") obState.mousePhase = "use";
+      }
+      drawMouseUse();
       stepUpOnFail = null;
       var verified = ver.d || {};
       if (stepUpOnSuccess) { var cb = stepUpOnSuccess; stepUpOnSuccess = null; try { cb(verified); } catch (e2) {} }
@@ -904,6 +927,215 @@
     if (useRec) { clearInterval(useRec.iv); try { useRec.tracker.stop(); } catch (e) {} useRec = null; }
     useOffer = null;
     hideUse();
+  }
+
+  // ================= HALF OF A MOUSE ENROLMENT FROM ORDINARY USE (2026-11-27) =================
+  // A mouse profile made in one sitting on the pad turned its own user down: on the pad a person moves slowly and
+  // exactly, in ordinary use he does not. So the pad gives half of the samples, and the server takes the other half
+  // from the windows this page's checks carry while there is no model to score them (ca-service lib/mouse.js
+  // collectUse). The page goes on sending its checks, shows how far the collection is, and at the end asks for the
+  // passkey: the user's word that the movement was his. "Add samples" on a trained profile collects the same way while
+  // its top-up is open, and the profile goes on judging meanwhile.
+  //   mouseUse: { kind: "enrol" | "topup", added, needed, pending, per, ready, building } while such samples are
+  //   collected or wait; null otherwise. obState.mousePhase is the server's word for where the enrolment stands.
+  var mouseUse = null, useCardHidden = false, useReadyLater = false, useBuildT = null, mouseEnrolledCbs = [];
+  var SS_USE_HIDE = "continuum-guard-use-hide";
+  try { useCardHidden = sessionStorage.getItem(SS_USE_HIDE) === "1"; } catch (e) {}
+  var USE_CONFIRM_ENROL = "Confirm with your passkey to build your mouse model, and only if all the mouse movement since the pad was yours. Unconfirmed samples are removed after an hour.";
+  var USE_CONFIRM_TOPUP = "Confirm with your passkey to add them to your model, and only if all the mouse movement since you pressed “Add samples” was yours. Unconfirmed samples are removed after an hour, and your model stays as it is.";
+  var USE_GONE = "These samples waited too long and were removed. Carry on using the site: they are collected again.";
+  // No model yet, the pad's samples on file: the checks feed the collection.
+  function mouseLearning() { return !!obState && !obState.mouse && (obState.mousePhase === "use" || obState.mousePhase === "confirm"); }
+  // The pad is still to be done (a server from before the phases says only whether a model exists).
+  function mousePadNeeded(ob) { return cfg.mouse !== "off" && !!ob && !ob.mouse && (!ob.mousePhase || ob.mousePhase === "pad"); }
+  function useFrom(u, kind, ready) {
+    u = u || {};
+    var needed = Number(u.needed) || 4, added = Math.min(needed, Number(u.added) || 0);
+    return { kind: kind, added: added, needed: needed, pending: Number(u.pendingWindows) || 0, per: Number(u.sampleWindows) || MOUSE_SAMPLE_WINDOWS,
+      ready: ready != null ? !!ready : added >= needed, building: false };
+  }
+  function useProgress() { var m = mouseUse; return m ? Math.min(1, (m.added * m.per + (m.ready ? 0 : m.pending)) / (m.needed * m.per)) : 0; }
+  // The panel's mouse row (an enrolment: there is no verdict to show yet) and the small card, from mouseUse.
+  function drawMouseUse() {
+    var m = mouseUse;
+    if (!museEl) return;
+    if (!m || locked || signedOut || !mouseOn) { museEl.style.display = "none"; return; }
+    if (m.kind === "enrol") {
+      if (m.building) setMouseRow("col", "building your model…", { busy: true, prog: 1 });
+      else if (m.ready) setMouseRow("warn", "samples ready — confirm", { prog: 1 });
+      else setMouseRow("col", "learning from your use {a}/{n}", { vars: { a: m.added, n: m.needed }, prog: useProgress() });
+    }
+    if (!(m.building || (m.ready ? !useReadyLater : !useCardHidden))) { museEl.style.display = "none"; return; }
+    var tt = museEl.querySelector(".ltt"), lm = museEl.querySelector(".lm"), bar = museEl.querySelector(".lp>i"), lb = museEl.querySelector(".lb"),
+      go = museEl.querySelector(".go"), gh = museEl.querySelector(".gh"), topup = m.kind === "topup";
+    bar.style.width = Math.round(100 * (m.building || m.ready ? 1 : useProgress())) + "%";
+    if (m.building) {
+      tt.textContent = topup ? t("Updating your mouse model…") : t("Building your mouse model…");
+      lm.textContent = t("Training on your samples, usually under a minute. You can leave this open.");
+      lb.style.display = "none"; museEl.querySelector(".le").style.display = "none";
+    } else if (m.ready) {
+      tt.textContent = t("Your samples are ready");
+      lm.textContent = t(topup ? USE_CONFIRM_TOPUP : USE_CONFIRM_ENROL);
+      lb.style.display = "flex"; go.style.display = ""; go.textContent = t("Confirm with passkey"); gh.textContent = t("Later");
+    } else {
+      var v = { a: Math.min(m.added + 1, m.needed), n: m.needed };
+      tt.textContent = topup ? t("Adding samples from your use") : t("Learning your mouse movement");
+      lm.textContent = topup
+        ? t("Carry on using the site as usual: sample {a} of {n} of your normal mouse movement. Your passkey is asked once more when they are collected.", v)
+        : t("Carry on using the site as usual: sample {a} of {n} of your normal mouse movement. Your passkey is asked once when they are collected.", v);
+      lb.style.display = "flex"; go.style.display = "none"; gh.textContent = t("Hide");
+    }
+    museEl.style.display = "block";
+  }
+  // The pad's last sample is on file (or was already): from here the samples are the user's ordinary use.
+  function beginMouseUse(d) {
+    mouseUse = useFrom(d && d.use, "enrol", !!d && d.phase === "confirm");
+    useReadyLater = false;
+    if (obState) obState.mousePhase = mouseUse.ready ? "confirm" : "use";
+    // The page's own recorder holds the pad's movement: the samples of ordinary use start after it.
+    if (mouseTracker) { mouseTracker.reset(); lastMouseEvents = 0; }
+    if (started && cfg.mouse !== "off" && !mouseOn) setMouse(true);   // the checks carry the windows the server collects
+    drawMouseUse();
+  }
+  // A check's answer while there is no model: the server collected its windows.
+  function onMouseLearning(d) {
+    var was = mouseUse;
+    mouseUse = useFrom(d.use, "enrol", d.phase === "confirm");
+    if (!was || was.ready !== mouseUse.ready) useReadyLater = false;
+    if (obState) obState.mousePhase = mouseUse.ready ? "confirm" : "use";
+    drawMouseUse();
+  }
+  // A scored check's answer while a top-up is open: the server collected its windows too.
+  function onMouseTopUp(tu) {
+    if (tu && tu.open) {
+      var was = mouseUse && mouseUse.kind === "topup" ? mouseUse : null;
+      if (was && was.building) return;
+      mouseUse = useFrom(tu, "topup", !!tu.ready);
+      if (!was || was.ready !== mouseUse.ready) useReadyLater = false;
+      drawMouseUse();
+    } else if (mouseUse && mouseUse.kind === "topup" && !mouseUse.building) { mouseUse = null; drawMouseUse(); }   // closed: an hour passed, or it was confirmed elsewhere
+  }
+  // "Add samples" on a trained profile, after its passkey: the server collects the samples from the user's ordinary use
+  // for an hour. Movement made before the passkey is not part of it, so the recorder starts again.
+  function beginMouseTopUp(grant) {
+    mouseUse = useFrom(grant.topUp, "topup", false);
+    useCardHidden = false; useReadyLater = false;
+    try { sessionStorage.removeItem(SS_USE_HIDE); } catch (e) {}
+    if (mouseTracker) { mouseTracker.reset(); lastMouseEvents = 0; }
+    if (started && cfg.mouse !== "off" && !mouseOn) setMouse(true);
+    drawMouseUse();
+    // For a page that works beside another client of the same user (the gateway's page and the browser extension):
+    // that client empties its buffers too, so the top-up holds no movement from before this passkey.
+    try { window.dispatchEvent(new CustomEvent("continuum:mouse-topup-open")); } catch (e) {}
+    openWiz('<div class="t">' + h("Adding samples from your use") + '</div><div class="d">'
+      + h("Carry on using the site as usual. Continuum takes {n} samples of your normal mouse movement, then asks for your passkey once more and rebuilds your model. Until then your model stays as it is and goes on protecting you.", { n: mouseUse.needed })
+      + '</div><div class="row2"><button class="b" id="mgot">' + h("Got it") + "</button></div>", closeWiz);
+    wizEl.querySelector("#mgot").addEventListener("click", closeWiz);
+  }
+  // The end of the collection: the passkey, then the server moves the samples in and builds (or rebuilds) the model.
+  // Resolves to the server's answer, or to null when the passkey was not given (the reason is shown in errEl).
+  async function confirmMouseUse(errEl, btn) {
+    var m = mouseUse;
+    if (!m || !m.ready || m.building) return null;
+    if (btn) btn.disabled = true;
+    var r = await confirmTopUp("mouse", errEl);
+    if (btn) btn.disabled = false;
+    if (!r || mouseUse !== m) return r;
+    if (r.status === 423) { drawMouseUse(); return r; }   // locked meanwhile: the passkey prompt is up (reqJson)
+    if (r.ok && r.d && r.d.training) { m.building = true; drawMouseUse(); watchMouseBuild(); return r; }
+    if (r.status === 409 && r.d && r.d.error === "topup_incomplete") {
+      // they waited longer than an hour and were removed: the collection goes on
+      m.ready = false; m.added = Math.min(m.needed, Number(r.d.topUp && r.d.topUp.added) || 0); m.pending = 0;
+      if (obState && m.kind === "enrol") obState.mousePhase = "use";
+      drawMouseUse();
+      errEl.textContent = t(USE_GONE); errEl.style.display = "block";
+      return r;
+    }
+    errEl.textContent = (r.d && (r.d.note || r.d.error)) || t("Verification failed");
+    errEl.style.display = "block";
+    return r;
+  }
+  // The server builds the model from its queue: ask until it is there. From then on the checks are scored.
+  function watchMouseBuild() {
+    clearTimeout(useBuildT);
+    var m = mouseUse, since = Date.now();
+    if (!m) return;
+    (async function poll() {
+      if (mouseUse !== m || !m.building) return;
+      var d = {};
+      try { var s = await reqJson(EP.mouseStatus); d = (s && s.d) || {}; } catch (e) {}
+      if (mouseUse !== m) return;
+      if (d.enrolled && !d.training) {
+        mouseUse = null; useCardHidden = false; useReadyLater = false;
+        try { sessionStorage.removeItem(SS_USE_HIDE); } catch (e2) {}
+        if (obState) { obState.mouse = true; obState.mousePhase = "enrolled"; }
+        if (mouseTracker) { mouseTracker.reset(); lastMouseEvents = 0; }   // the movement the model was built from is not judged by it
+        drawMouseUse();
+        if (mouseOn) setMouseRow("ok", "watching");
+        var cbs = mouseEnrolledCbs; mouseEnrolledCbs = [];
+        cbs.forEach(function (cb) { try { cb(); } catch (e3) {} });
+        return;
+      }
+      if (!d.training && d.trainingError) {
+        m.building = false; drawMouseUse();
+        var le = museEl && museEl.querySelector(".le");
+        if (le) { le.textContent = t("Building your model failed ({why})", { why: d.trainingError }); le.style.display = "block"; }
+        return;
+      }
+      if (Date.now() - since < MOUSE_TRAIN_GIVE_UP_MS) useBuildT = setTimeout(poll, MOUSE_TRAIN_POLL_MS);
+    })();
+  }
+  // A reset deleted the profile, its samples and whatever was being collected.
+  function mouseWasReset() {
+    mouseUse = null; clearTimeout(useBuildT); useReadyLater = false;
+    if (obState) { obState.mouse = false; obState.mousePhase = "pad"; }
+    try { stopMouse(); } catch (e) {}
+    mouseOn = false; updateToggle(); setMouseRow("mut", "not enrolled");
+    drawMouseUse();
+  }
+  // After the pad's last sample: what happens next, said once.
+  function padDoneWindow(n, onOk) {
+    openWiz('<div class="hero"><div class="orb ok">' + svg("check") + '</div></div><div class="t">' + h("The pad is done ✓") + '</div><div class="d">'
+      + h("Now just use the site as usual. Continuum takes the other {n} samples from your normal mouse movement, then asks for your passkey once to build your mouse model.", { n: n })
+      + '</div><button class="b" id="mgot">' + h("Got it") + "</button>", onOk, "center");
+    wizEl.querySelector("#mgot").addEventListener("click", onOk);
+  }
+  // The "+ train" window while samples of ordinary use are collected or wait for the passkey (an enrolment or a top-up).
+  function renderMouseLearning() {
+    if (endSampleFlow) endSampleFlow();
+    var enrol = !mouseUse || mouseUse.kind === "enrol";
+    openWiz('<div class="t" id="mlt"></div><div class="d" id="mld"></div><div class="bar"><i id="mlbar"></i></div>'
+      + '<div class="row2"><button class="b" id="mconf" style="display:none">' + h("Confirm with passkey") + '</button><button class="b sec" id="mdone" style="flex:0 0 96px">' + h("Close") + "</button></div>"
+      + (enrol ? '<div class="foot"><a href="#" id="mreset" class="danger">' + svg("trash") + h("Reset my mouse profile") + "</a></div>" : "")
+      + '<div class="e"></div>', closeWiz);
+    var tt = wizEl.querySelector("#mlt"), dd = wizEl.querySelector("#mld"), bar = wizEl.querySelector("#mlbar"), conf = wizEl.querySelector("#mconf"), e = wizEl.querySelector(".e");
+    wizEl.querySelector("#mdone").addEventListener("click", closeWiz);
+    conf.addEventListener("click", function () { confirmMouseUse(e, conf).then(paint); });
+    if (enrol) wizEl.querySelector("#mreset").addEventListener("click", function (ev) {
+      ev.preventDefault();
+      resetProfile("mouse", e, function () { mouseWasReset(); mouseSamples(); });
+    });
+    // repainted while the window is on screen: the count comes in with the checks' answers
+    var iv = setInterval(paint, 600);
+    function paint() {
+      if (!tt.isConnected) { clearInterval(iv); return; }
+      var m = mouseUse;
+      if (!m) { clearInterval(iv); closeWiz(); return; }   // built meanwhile, or the top-up closed
+      var topup = m.kind === "topup", v = { a: m.added, n: m.needed };
+      bar.style.width = Math.round(100 * (m.building || m.ready ? 1 : useProgress())) + "%";
+      conf.style.display = m.ready && !m.building ? "" : "none";
+      if (m.building) {
+        tt.textContent = topup ? t("Updating your mouse model…") : t("Building your mouse model…");
+        dd.textContent = t("Training on your samples, usually under a minute. You can leave this open.");
+      } else if (m.ready) {
+        tt.textContent = t("Your samples are ready");
+        dd.textContent = t(topup ? USE_CONFIRM_TOPUP : USE_CONFIRM_ENROL);
+      } else {
+        tt.textContent = topup ? t("Adding samples from your use") : t("Your mouse model is learning from your use");
+        dd.textContent = t("Samples of your normal use: {a} of {n}. Carry on as usual; your passkey is asked once they are collected.", v);
+      }
+    }
+    paint();
   }
 
   // ================= ONBOARDING WIZARD =================
@@ -1346,9 +1578,11 @@
   var endSampleFlow = null;
   function mouseSampleFlow(opts) {
     // opts: { title, intro, stepBar, onClose, dismissLabel, allowReset, onEnrolled, resolveOnTrained(result), onAlreadyEnrolled,
-    //         topUp (the grant: more samples for a trained profile), onTopUpGone }
+    //         topUp (the grant: more samples for a trained profile), onTopUpGone,
+    //         onPadDone(d): the pad's share of a first enrolment is on file and the rest comes from ordinary use }
     if (endSampleFlow) endSampleFlow();
-    var st = { onFile: 0, required: MOUSE_SAMPLES_REQUIRED, perSample: MOUSE_SAMPLE_WINDOWS, enrolled: false };
+    // st.use: half of the enrolment comes from ordinary use, so `required` is the pad's share (the server says both)
+    var st = { onFile: 0, required: MOUSE_SAMPLES_REQUIRED, perSample: MOUSE_SAMPLE_WINDOWS, enrolled: false, use: false };
     var tracker = null, tasks = null, iv = null, saving = false, addedNow = 0, building = false, pollT = null, note = "", ended = false;
     function end() {
       ended = true; stop(); clearTimeout(pollT);
@@ -1360,6 +1594,12 @@
     function close() { end(); opts.onClose(); }
     // The profile exists: it takes no more enrolment samples, so the flow ends here.
     function finish(d) { end(); if (opts.resolveOnTrained) opts.resolveOnTrained(d); }
+    // The pad's share is on file: the pad closes, and the page goes on to collect from ordinary use (beginMouseUse).
+    function padDone(d) {
+      end();
+      beginMouseUse(d);
+      if (opts.onPadDone) opts.onPadDone(d || {}); else if (opts.resolveOnTrained) opts.resolveOnTrained(null);
+    }
     function pips() {
       var h = "";
       for (var i = 0; i < st.required; i++) h += '<span class="mpip' + (i < st.onFile ? " on" : "") + '"></span>';
@@ -1423,8 +1663,7 @@
           ev.preventDefault();
           resetProfile("mouse", e, function () {
             stop();
-            try { stopMouse(); } catch (e3) {}
-            mouseOn = false; updateToggle(); setMouseRow("mut", "not enrolled");
+            mouseWasReset();
             st.onFile = 0; st.enrolled = false; addedNow = 0; building = false; note = ""; clearTimeout(pollT); render();
           });
         });
@@ -1449,7 +1688,7 @@
       async function save(windows) {
         saving = true; e.style.display = "none";
         var last = st.onFile + 1 >= st.required;
-        loadT.textContent = t(last && !st.enrolled ? "Saving sample {n} and building your model…" : "Saving sample {n}…", { n: st.onFile + 1 });
+        loadT.textContent = last && !st.enrolled && !st.use ? t("Saving sample {n} and building your model…", { n: st.onFile + 1 }) : t("Saving sample {n}…", { n: st.onFile + 1 });
         load.classList.add("on");
         // a top-up: the gateway's grant goes with the sample (the demo app's backend adds its own)
         var r = await reqJson(EP.mouseEnroll, "POST", opts.topUp && opts.topUp.token ? { windows: windows, topUpToken: opts.topUp.token } : { windows: windows });
@@ -1469,6 +1708,8 @@
         if (opts.topUp && r.status === 423) { close(); return; }
         // The top-up had its samples already (its last one sent from another window): nothing more is stored.
         if (opts.topUp && r.status === 409 && r.d && r.d.error === "topup_full") { st.onFile = st.required; renderConfirm(); return; }
+        // The pad's share was on file already (its last sample sent from another window): the rest is ordinary use.
+        if (!opts.topUp && r.status === 409 && r.d && r.d.error === "pad_full") { padDone(r.d); return; }
         if (!r.ok) {
           // e.g. the step-size gate: a mechanical or jittering movement is not stored. Redo it.
           e.textContent = t("{why} — this sample starts again.", { why: (r.d && r.d.error) || t("This sample was not accepted") });
@@ -1480,6 +1721,7 @@
         if (opts.topUp) st.onFile = Math.min(st.required, Number(r.d && r.d.topUp && r.d.topUp.added) || (st.onFile + 1));
         else st.onFile = Math.min(st.required, Math.floor(total / st.perSample)) || (st.onFile + 1);
         if (r.d && r.d.trained) { if (!st.enrolled && opts.onEnrolled) opts.onEnrolled(); st.enrolled = true; }
+        if (!opts.topUp && r.d && r.d.phase === "use") { padDone(r.d); return; }   // the pad's last sample
         if (r.d && r.d.training) { waitForModel(); return; }
         if (st.enrolled && !opts.topUp) { finish(r.d); return; }
         if (opts.topUp && st.onFile >= st.required) { renderConfirm(); return; }   // the last one: the passkey next
@@ -1542,9 +1784,17 @@
         var s = await reqJson(EP.mouseStatus); var d = (s && s.d) || {};
         if (d.samplesRequired) st.required = d.samplesRequired;
         if (d.sampleWindows) st.perSample = d.sampleWindows;
-        st.onFile = Number(d.samplesOnFile != null ? d.samplesOnFile : Math.floor((d.totalWindows || 0) / st.perSample));
+        st.use = Number(d.useNeeded) > 0;
+        if (st.use && d.padSamples != null) st.required = Number(d.padSamples);
+        st.onFile = Math.min(st.required, Number(d.samplesOnFile != null ? d.samplesOnFile : Math.floor((d.totalWindows || 0) / st.perSample)));
         st.enrolled = !!d.enrolled;
         building = !!d.training;
+        // The pad's share is on file already: nothing to do on the pad.
+        if (!opts.topUp && st.use && !st.enrolled && (d.phase === "use" || d.phase === "confirm")) {
+          if (ended) return;
+          padDone({ phase: d.phase, use: { added: d.useAdded, needed: d.useNeeded, pendingWindows: d.usePendingWindows, sampleWindows: d.sampleWindows } });
+          return;
+        }
         // A top-up counts its own samples: so many of them (the server says how many), from those already waiting.
         if (opts.topUp) { st.required = Number(d.topUpSamples) || 4; st.onFile = Math.min(st.required, Number(d.topUpAdded) || 0); st.enrolled = true; }
       } catch (e) {}
@@ -1561,13 +1811,19 @@
     return new Promise(function (resolve) {
       mouseSampleFlow({
         title: h("Teach your mouse motion"),
-        intro: h("Do each small task at your natural speed, as you would when using the site: click, select text, drag. Each <b>sample</b> saves itself after a few tasks; your mouse model is built after the last one. Until then the mouse channel does not judge you."),
+        intro: h("Do each small task at your natural speed, as you would when using the site: click, select text, drag. Each <b>sample</b> saves itself after a few tasks. After the last one Continuum learns the rest from your normal use of the site, then asks for your passkey once and builds your mouse model. Until then the mouse channel does not judge you."),
         stepBar: optional ? "" : wizStepBar(2, 3, 2),
         onClose: optional ? function () { closeWiz(); resolve(false); } : doLogout,
         dismissLabel: optional ? h("Continue later") : null,
         allowReset: false,
         resolveOnTrained: function () { resolve(); },
         onAlreadyEnrolled: function () { resolve(); },
+        // "learning": the pad's share is on file and the rest comes from ordinary use. Asked for from the switch (lazy),
+        // the user is told so here; in the onboarding the last screen says it (runOnboarding).
+        onPadDone: function (d) {
+          if (!optional) { resolve("learning"); return; }
+          padDoneWindow(Number(d && d.use && d.use.needed) || 4, function () { resolve("learning"); });
+        },
       });
     });
   }
@@ -1578,7 +1834,10 @@
     var ob = { passkey: false, keystroke: false, mouse: false };
     try { var me = await req("/api/auth/me").then(function (r) { return r.ok ? r.json() : {}; }); ob.passkey = !!me.passkeysRegistered && !me.passkeySetupRequired; ob.locked = ob.passkey && !!me.continuousAuthLocked; } catch (e) {}
     try { var ts = await reqJson(EP.ksStatus); ob.keystroke = !!(ts.d && ts.d.trained); ob.keystrokeTraining = !!(ts.d && ts.d.training); } catch (e) {}
-    try { var ms = await reqJson(EP.mouseStatus); ob.mouse = !!(ms.d && ms.d.enrolled); } catch (e) {}
+    try {
+      var ms = await reqJson(EP.mouseStatus); ob.mouse = !!(ms.d && ms.d.enrolled);
+      if (ms.d && ms.d.phase) { ob.mousePhase = ms.d.phase; ob.mouseUse = { added: ms.d.useAdded, needed: ms.d.useNeeded }; }
+    } catch (e) {}
     return ob;
   }
 
@@ -1590,12 +1849,15 @@
     if (ONBOARD_MODE !== "lazy") {
       if (cfg.keystroke !== "off" && ob.keystrokeTraining && !ob.keystroke) watchKsBuild();
       else if (cfg.keystroke !== "off" && !ob.keystroke) { await wizKeystroke(); ob.keystroke = true; }
-      if (cfg.mouse !== "off" && !ob.mouse) { await wizMouse(); ob.mouse = true; }
+      // The pad only while its samples are missing; the rest of a mouse enrolment is collected from ordinary use.
+      if (mousePadNeeded(ob)) { if ((await wizMouse()) !== "learning") ob.mouse = true; }
     }
     // brief "all set" then close
-    openWiz('<div class="hero"><div class="orb ok">' + svg("check") + '</div></div><div class="t">' + h("You're verified") + '</div><div class="d">' + h(ksBuilding
-      ? "Your typing model is being built (about a minute). Carry on: typing protection starts by itself once it is ready."
-      : "Continuum is now protecting this session. It will quietly confirm it's you as you use the app.") + '</div><button class="b" id="cd">' + h("Continue") + "</button>", closeWiz, "center");
+    var endText = mouseLearning()
+      ? h("Continuum is now protecting this session. Your mouse model is still learning from your normal use of the site: carry on as usual, and confirm with your passkey when it asks, once.")
+      : ksBuilding ? h("Your typing model is being built (about a minute). Carry on: typing protection starts by itself once it is ready.")
+      : h("Continuum is now protecting this session. It will quietly confirm it's you as you use the app.");
+    openWiz('<div class="hero"><div class="orb ok">' + svg("check") + '</div></div><div class="t">' + h("You're verified") + '</div><div class="d">' + endText + '</div><button class="b" id="cd">' + h("Continue") + "</button>", closeWiz, "center");
     await new Promise(function (res) { wizEl.querySelector("#cd").addEventListener("click", res); });
     closeWiz();
   }
@@ -1732,13 +1994,22 @@
     (async function () {
       var d = {};
       try { var s = await reqJson(EP.mouseStatus); d = (s && s.d) || {}; } catch (e) {}
-      if (d.enrolled && !d.training) renderMouseTrained(d); else mouseSamples();
+      if (d.enrolled && !d.training) {
+        // a top-up is collecting from ordinary use, or its samples wait: its own window
+        if (d.topUpOpen || (mouseUse && mouseUse.kind === "topup")) {
+          if (!mouseUse) mouseUse = useFrom({ added: d.topUpAdded, needed: d.topUpSamples, pendingWindows: d.usePendingWindows, sampleWindows: d.sampleWindows }, "topup");
+          renderMouseLearning();
+        } else renderMouseTrained(d);
+      } else if (!d.enrolled && !d.training && (d.phase === "use" || d.phase === "confirm")) {
+        if (!mouseUse) beginMouseUse({ phase: d.phase, use: { added: d.useAdded, needed: d.useNeeded, pendingWindows: d.usePendingWindows, sampleWindows: d.sampleWindows } });
+        renderMouseLearning();
+      } else mouseSamples();
     })();
   }
   function renderMouseTrained(d, noteText) {
     if (endSampleFlow) endSampleFlow();
     openWiz('<div class="t">' + h("Your mouse movement is trained") + '</div><div class="d">' + h("Samples on file: {n}.", { n: Number((d && d.samplesOnFile) || MOUSE_SAMPLES_REQUIRED) })
-      + " " + h("You can add {n} samples to widen it. Your passkey is asked before the first sample and again after the last one, then your model is rebuilt.", { n: Number((d && d.topUpSamples) || 4) }) + "</div>"
+      + " " + h("You can add {n} samples of your normal use to widen it. Your passkey is asked now and again once they are collected, then your model is rebuilt.", { n: Number((d && d.topUpSamples) || 4) }) + "</div>"
       + '<div class="row2"><button class="b" id="madd">' + h("Add samples") + '</button><button class="b sec" id="mdone" style="flex:0 0 96px">' + h("Close") + "</button></div>"
       + '<div class="foot"><a href="#" id="mreset" class="danger">' + svg("trash") + h("Reset my mouse profile") + '</a></div><div class="e"></div>', closeWiz);
     var e = wizEl.querySelector(".e");
@@ -1748,13 +2019,13 @@
       var btn = this; btn.disabled = true;
       var grant = await startTopUp("mouse", e);
       btn.disabled = false;
-      if (grant && btn.isConnected) mouseTopUp(grant);
+      // open: the server collects the samples from ordinary use; a server from before that takes them from the pad
+      if (grant && btn.isConnected) { if (grant.open) beginMouseTopUp(grant); else mouseTopUp(grant); }
     });
     wizEl.querySelector("#mreset").addEventListener("click", function (ev) {
       ev.preventDefault();
       resetProfile("mouse", e, function () {
-        try { stopMouse(); } catch (e3) {}
-        mouseOn = false; updateToggle(); setMouseRow("mut", "not enrolled");
+        mouseWasReset();
         mouseSamples();
       });
     });
@@ -1778,7 +2049,7 @@
   function mouseSamples() {
     mouseSampleFlow({
       title: h("Mouse samples"),
-      intro: h("Do each small task at your natural speed: click, select text, drag. Each <b>sample</b> saves itself after a few tasks. Your mouse model is built after the last required sample."),
+      intro: h("Do each small task at your natural speed: click, select text, drag. Each <b>sample</b> saves itself after a few tasks. After the last one Continuum learns the rest from your normal use of the site, then asks for your passkey once and builds your mouse model."),
       onClose: closeWiz,
       dismissLabel: h("Done"),
       allowReset: true,
@@ -1786,6 +2057,7 @@
       onEnrolled: function () { if (obState) obState.mouse = true; if (!mouseOn) setMouse(true); },
       resolveOnTrained: function (d) { renderMouseTrained(d || {}); },
       onAlreadyEnrolled: function () { renderMouseTrained({}); },
+      onPadDone: function (d) { padDoneWindow(Number(d && d.use && d.use.needed) || 4, closeWiz); },
     });
   }
 
@@ -2113,11 +2385,12 @@
   async function toggleMouseCtl() {
     if (!mouseOn && ONBOARD_MODE === "lazy" && obState && !obState.mouse) {
       if (lazyEnrolling) return;
+      if (mouseLearning()) { setMouse(true); return; }   // the pad is done: switching on resumes the collection from use
       lazyEnrolling = true;
       try {
         var done = await wizMouse(true);
         if (done === false) return; // dismissed — leave the toggle off
-        closeWiz(); obState.mouse = true; setMouse(true);
+        closeWiz(); if (done !== "learning") obState.mouse = true; setMouse(true);
       } finally { lazyEnrolling = false; }
       return;
     }
@@ -2126,7 +2399,7 @@
 
   var mouseTracker = null, mouseOn = false, mouseTimer = null, lastMouseEvents = 0;
   function updateToggle() { if (toggleEl) { toggleEl.className = "tgl" + (mouseOn ? " on" : ""); toggleEl.textContent = mouseOn ? "on" : "off"; toggleEl.setAttribute("aria-checked", String(mouseOn)); } }
-  function setMouse(on) { mouseOn = !!on; try { localStorage.setItem(LS_MOUSE, mouseOn ? "1" : "0"); } catch (e) {} if (mouseOn) { startMouse(); setMouseRow("col", "warming up…", { prog: 0 }); } else { stopMouse(); abortUseSample(); setMouseRow("mut", "off"); } updateToggle(); }
+  function setMouse(on) { mouseOn = !!on; try { localStorage.setItem(LS_MOUSE, mouseOn ? "1" : "0"); } catch (e) {} if (mouseOn) { startMouse(); setMouseRow("col", "warming up…", { prog: 0 }); } else { stopMouse(); abortUseSample(); setMouseRow("mut", "off"); } updateToggle(); drawMouseUse(); }
   function startMouse() { stopMouse(); if (mouseTracker) mouseTracker.reset(); lastMouseEvents = 0; mouseTimer = setInterval(mouseTick, MOUSE_CHECK_MS); }
   function stopMouse() { if (mouseTimer) clearInterval(mouseTimer); mouseTimer = null; }
   async function mouseTick() {
@@ -2136,6 +2409,7 @@
     var windows; try { windows = window.mouseFeatures.stepsToWindows(window.mouseFeatures.eventsToSteps(mouseTracker.getEvents())); } catch (e) { return; }
     if (!windows || windows.length < MOUSE_MIN_WINDOWS) {
       var wn = windows ? windows.length : 0;
+      if (mouseUse && mouseUse.kind === "enrol") { drawMouseUse(); return; }   // no model yet: the row says how far the collection is
       setMouseRow("col", "warming {n}/{m}", { vars: { n: wn, m: MOUSE_MIN_WINDOWS }, pct: lastMousePct, prog: wn / MOUSE_MIN_WINDOWS }); return;
     }
     pulse();
@@ -2149,9 +2423,21 @@
       if (d && d.bufferMax) MOUSE_MIN_WINDOWS = d.bufferMax;   // the server's vote length is authoritative
       // Locked while this check was on its way (its own 423 says the account is locked): no verdict to show (2026-11-25).
       if (locked) { setMouseRow("bad", "locked — verify"); return; }
-      if (d && d.enrolled === false) { setMouseRow("mut", "not enrolled"); stopMouse(); mouseOn = false; updateToggle(); return; }
+      // No model yet and the pad's samples on file: the server collected these windows as ordinary use.
+      if (d && d.learning) { onMouseLearning(d); return; }
+      // The samples are confirmed and the model is being built.
+      if (d && d.enrolled === false && d.phase === "training") {
+        if (!mouseUse || mouseUse.kind !== "enrol") mouseUse = useFrom({ added: 4, needed: 4 }, "enrol", true);
+        if (!mouseUse.building) { mouseUse.building = true; watchMouseBuild(); }
+        drawMouseUse(); return;
+      }
+      if (d && d.enrolled === false) {
+        if (mouseUse && mouseUse.kind === "enrol") { mouseUse = null; if (obState) obState.mousePhase = "pad"; }   // reset elsewhere
+        setMouseRow("mut", "not enrolled"); stopMouse(); mouseOn = false; updateToggle(); drawMouseUse(); return;
+      }
       if (maybeChallenge(d, "mouse", onProbation)) { setMouseRow("bad", "mouse mismatch"); return; }
       if (d.checked === false) { setMouseRow("mut", "move to check", { pct: lastMousePct, keep: true }); return; }
+      onMouseTopUp(d.topUp);
       var pct = d.meanScore != null ? Math.round(d.meanScore * 100) : null;
       if (pct != null) lastMousePct = pct;   // shown during transient states, same as keystroke
       if (d.isSuspicious) setMouseRow("warn", "suspicious {n}/{m}", { vars: { n: d.suspiciousStreak || 1, m: d.strikesToLock || 1 }, prog: (d.suspiciousStreak || 1) / (d.strikesToLock || 1) });
@@ -2221,7 +2507,15 @@
     }
     if (cfg.mouse !== "off" && window.mouseFeatures) {
       mouseTracker = window.mouseFeatures.createMouseTracker(document.documentElement);
-      if (ONBOARD_MODE === "lazy" && obState && !obState.mouse) {
+      // The pad's samples are on file and the rest is being collected from ordinary use (or waits for the passkey):
+      // the checks go on, and the card says where it stands, on every page.
+      if (mouseLearning() && !mouseUse) mouseUse = useFrom(obState.mouseUse, "enrol", obState.mousePhase === "confirm");
+      // The samples are confirmed and the model is being built (the page was opened meanwhile): wait for it.
+      if (obState && !obState.mouse && obState.mousePhase === "training" && !mouseUse) {
+        mouseUse = useFrom({ added: 4, needed: 4 }, "enrol", true); mouseUse.building = true;
+        watchMouseBuild();
+      }
+      if (ONBOARD_MODE === "lazy" && obState && !obState.mouse && !mouseLearning()) {
         setMouse(false); setMouseRow("mut", "off — enable to enroll");
       } else {
         var want; if (cfg.mouse === "on") want = true; else { var s = null; try { s = localStorage.getItem(LS_MOUSE); } catch (e) {} want = s === null ? true : s === "1"; }
@@ -2236,6 +2530,7 @@
     stopKeystroke();
     stopMouse();
     abortUseSample();
+    mouseUse = null; clearTimeout(useBuildT); mouseEnrolledCbs = []; if (museEl) museEl.style.display = "none";
     if (ksTracker) ksTracker.reset(); contribEndIdx = 0; sampleProbe.forWindows = -1; sampleProbe.eligible = false; if (mouseTracker) mouseTracker.reset();
     checkInFlight = false; locked = false; ready = false; lastKsPct = null; lastMousePct = null;
   }
@@ -2263,7 +2558,8 @@
   function needOnboarding(ob) {
     if (!ob.passkey) return true;
     if (ONBOARD_MODE === "lazy") return false; // modalities enroll on toggle
-    return (cfg.keystroke !== "off" && !ob.keystroke && !ob.keystrokeTraining) || (cfg.mouse !== "off" && !ob.mouse);
+    // the mouse: only while the pad's samples are missing (the rest is collected from ordinary use, with no window)
+    return (cfg.keystroke !== "off" && !ob.keystroke && !ob.keystrokeTraining) || mousePadNeeded(ob);
   }
 
   // A misused site key — unknown to this gateway, or loaded from a domain it isn't
@@ -2366,6 +2662,26 @@
       },
       // No contribute(): adaptive samples come only from the popup the user answers (removed 2026-10-05;
       // it let a page's own Save add samples silently).
+      // Where the mouse enrolment stands, for a page that explains it (the extension's enrolment page): "pad", "use"
+      // (the rest is being collected from ordinary use), "confirm" (it waits for the passkey), "training", "enrolled".
+      mouseEnrolment: function () {
+        var m = mouseUse && mouseUse.kind === "enrol" ? mouseUse : null;
+        return { phase: !obState ? null : obState.mouse ? "enrolled" : m && m.building ? "training" : obState.mousePhase || "pad", added: m ? m.added : null, needed: m ? m.needed : null };
+      },
+      // Do samples of ordinary use wait for the passkey (a first enrolment's, or a top-up's)? Asked of the server:
+      // a page the user did not move on has heard nothing of a top-up. Resolves to true or false.
+      mouseSamplesWaiting: async function () {
+        try {
+          var s = await reqJson(EP.mouseStatus), d = (s && s.d) || {};
+          return d.enrolled ? !!d.topUpOpen && Number(d.topUpAdded) >= Number(d.topUpSamples || 4) : d.phase === "confirm";
+        } catch (e) { return false; }
+      },
+      // Opens the window of the samples that wait for the passkey (or of the model being built); onEnrolled fires once
+      // the model is built or rebuilt.
+      confirmMouseSamples: function (onEnrolled) {
+        if (typeof onEnrolled === "function") mouseEnrolledCbs.push(onEnrolled);
+        if (mouseUse) renderMouseLearning(); else reinforceMouse();   // the server is asked where things stand
+      },
     };
     // Show the fixed "Continuum GUARD" panel on every page the SDK is on (bottom-right).
     buildUI();
