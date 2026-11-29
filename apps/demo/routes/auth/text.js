@@ -121,6 +121,10 @@ router.post("/check", requireAuth, requireUnlockedSession, requireTrainedRhythm,
       keystrokeTimings: req.body.keystrokeTimings,
       keystrokeEvents: req.body.keystrokeEvents,
       hasPasskey: !!req.session.hasPasskey,
+      // The typing carried from the last page of the tab (2026-11-29): a token sealed by Continuum, which this app can
+      // neither read nor change. It goes on as the page sent it, and the answer's new one goes back to the page.
+      ...(req.body.typingCarry && typeof req.body.typingCarry === "object"
+        ? { typingCarry: { token: typeof req.body.typingCarry.token === "string" ? req.body.typingCarry.token : null } } : {}),
     });
     if (r.data && r.data.requiresPasskeyChallenge) req.session.continuousAuthLocked = true;
     res.status(r.status).json(r.data);

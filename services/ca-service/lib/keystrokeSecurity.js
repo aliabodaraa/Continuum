@@ -290,6 +290,16 @@ function eventStepsTimed(events) {
       t0: first.timestampRelative,
       t1: second.timestampRelative,
       up1: secondUp.timestampRelative,
+      // What the row is made of (2026-11-29): the two key codes and the four times in milliseconds, so a step carried to
+      // the next page of a tab (lib/typingCarry.js) gives back exactly this row there (stepFromParts).
+      parts: [
+        first.keyCode,
+        second.keyCode,
+        firstUp.timestampRelative - first.timestampRelative,
+        secondUp.timestampRelative - second.timestampRelative,
+        second.timestampRelative - first.timestampRelative,
+        second.timestampRelative - firstUp.timestampRelative,
+      ],
     });
   }
 
@@ -306,15 +316,32 @@ function eventStepsTimed(events) {
   const steps = [];
   for (let i = 0; i < raw.length; i += 1) {
     if (raw[i].dd > PAUSE_DD_SECONDS) continue; // composition pause — not rhythm
-    steps.push({ row: raw[i].row, t0: raw[i].t0, t1: raw[i].t1, up1: raw[i].up1 });
+    steps.push({ row: raw[i].row, t0: raw[i].t0, t1: raw[i].t1, up1: raw[i].up1, parts: raw[i].parts });
   }
   return steps;
 }
 
+// A step from its parts ([key1, key2, dwell1, dwell2, down-down, up-down], milliseconds) and its two timestamps: the row
+// eventStepsTimed makes from the same events, computed the same way (2026-11-29, for the steps a typing carry brings
+// from the last page; lib/typingCarry.js).
+function stepFromParts(p) {
+  return {
+    row: [clamp01(p[0] / 254), clamp01(p[1] / 254), p[2] / 1000, p[3] / 1000, p[4] / 1000, p[5] / 1000],
+    t0: p[6], t1: p[7], parts: p.slice(0, 6),
+  };
+}
+// The windows `n` consecutive steps make (stride-aligned from the first step, as eventsToFeatureWindows cuts them).
+function windowCountOfSteps(n) { return n >= WINDOW_SIZE ? Math.floor((n - WINDOW_SIZE) / WINDOW_STRIDE) + 1 : 0; }
+// The rules a step and a window are made by. A typing carry made under other rules is not used (lib/typingCarry.js).
+const STEP_RULES = [WINDOW_SIZE, WINDOW_STRIDE, PROFILE_VERSION, PAUSE_DD_SECONDS, MIN_HUMAN_DD_SECONDS, MIN_HUMAN_DWELL_SECONDS];
+
 // eventsToFeatureWindows plus one key per window: "<first step t0>-<last step t1>" in client
 // milliseconds. Two windows with the same key hold the same 50 steps.
-function featureWindowsWithKeys(events) {
-  const steps = eventStepsTimed(events);
+// leadSteps (2026-11-29): steps that come before the events' own, the typing a carry brings from the last page of the tab
+// (lib/typingCarry.js). The windows are cut from the start of the lead, which is a whole number of strides long, so the
+// events' own windows come out as they would alone. No step joins the two: the lead's steps were made on their own page.
+function featureWindowsWithKeys(events, leadSteps) {
+  const steps = (Array.isArray(leadSteps) ? leadSteps : []).concat(eventStepsTimed(events));
   if (steps.length < WINDOW_SIZE) return { windows: [], keys: [] };
   const windows = [];
   const keys = [];
@@ -974,15 +1001,18 @@ async function getUserTypingBaseline(userId, db) {
 }
 
 // packetWindows: the organisation's packet (DECISION_WINDOW_CHOICES); anything else means the default.
-async function evaluateKeystrokes({ events, timings, userId, db, packetWindows }) {
+// leadSteps (2026-11-29): the steps a typing carry brings from the last page of the tab (lib/typingCarry.js), put before
+// the events' own; the windows, and so the packet, run across both. The metrics are the events' own.
+async function evaluateKeystrokes({ events, timings, userId, db, packetWindows, leadSteps }) {
   const packet = decisionWindows(packetWindows);
   const normalized = normalizeEvents(events);
+  const carried = Array.isArray(leadSteps) && leadSteps.length > 0;
   const metrics = {
     ...analyzeKeystrokeTiming(normalized),
     ...(timings || {}),
   };
   // The same windows as eventsToFeatureWindows, each with its key for the user-study log.
-  const { windows: allWindows, keys: allKeys } = featureWindowsWithKeys(normalized);
+  const { windows: allWindows, keys: allKeys } = featureWindowsWithKeys(normalized, carried ? leadSteps : null);
   // We score the last SCORED_WINDOW_COUNT windows in one prediction: the last
   // RECENT_WINDOW_COUNT of them (the packet) drive the live Lu vote, while the last
   // SAMPLE_WINDOW_COUNT of them are what an adaptive-learning sample is judged on.
@@ -1063,25 +1093,9 @@ async function evaluateKeystrokes({ events, timings, userId, db, packetWindows }
     const isSuspicious = voteFraction >= PACKET_VOTE_FRACTION;
     const sampleMean = mean(sampleScores);
 
-    // TEMP DIAG: when a window crashes to ~0 while others are high, dump the
-    // lowest window's per-feature min/avg/max + its last rows, so we can tell an
-    // out-of-distribution feature ARTIFACT apart from a real rhythm change.
-    try {
-      let lo = 0;
-      for (let i = 1; i < scoredScores.length; i += 1)
-        if (scoredScores[i] < scoredScores[lo]) lo = i;
-      if (scoredScores.length && scoredScores[lo] < 0.25) {
-        const w = windows[lo] || [];
-        const lbl = ["id1", "id2", "dw1", "dw2", "dd", "ud"];
-        const stats = lbl.map((l, f) => {
-          let mn = Infinity, mx = -Infinity, sum = 0;
-          for (const r of w) { if (r[f] < mn) mn = r[f]; if (r[f] > mx) mx = r[f]; sum += r[f]; }
-          return `${l}:${mn.toFixed(2)}/${(sum / (w.length || 1)).toFixed(2)}/${mx.toFixed(2)}`;
-        });
-        console.log(`[DIAG] user=${userId} keys=${metrics.keyCount} loScore=${scoredScores[lo].toFixed(4)} winLen=${w.length} (min/avg/max) ${stats.join(" ")}`);
-        console.log(`[DIAG] lastRows=${JSON.stringify(w.slice(-3).map((r) => r.map((x) => +x.toFixed(2))))}`);
-      }
-    } catch (_) {}
+    // A "TEMP DIAG" here (since 2026-07-17) wrote the lowest window's last rows to the log when it scored under 0.25:
+    // key identities with their timings, pieces of what was typed. Removed on 2026-11-29 (owner: "yes, delete it"); the
+    // log holds no typing (lib/log.js).
 
     return {
       // Packet mean — keeps the existing "confidence" meaning (last packet).
@@ -1206,4 +1220,11 @@ module.exports = {
   WARMUP_FAST_FRACTION,
   pasteCountsByField,
   pastePolicyViolation,
+  // the typing carried between the pages of a tab (lib/typingCarry.js, 2026-11-29)
+  eventStepsTimed,
+  stepFromParts,
+  windowCountOfSteps,
+  STEP_RULES,
+  SCORED_WINDOW_COUNT,
+  UNVERIFIABLE_KEY_COUNT,
 };

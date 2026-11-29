@@ -357,6 +357,19 @@ inference on that process — the fix is gunicorn with separate inference and tr
 - **What a check sends:** the key-event tail and the typed **length** (`textLength`), never
   the text (since 2026-10-05; before, `textContent` went with every check). Enrolment still
   sends the passage typed in Continuum's own wizard.
+- **The pages of a tab as one session (since 2026-11-29):** a page that is left hands the next page of the same tab its
+  panel as it looked (drawn at once, with no entrance) and the mouse's last steps (|dx|,|dy| only, at most 2000, in
+  `sessionStorage`), taken over by the same signed-in user within 15 s, at most 30 s old, and never across a boundary
+  (a lock, an unlock, a top-up, a reset, a model built, the mouse turned off, a sign-out: a random mark in
+  `localStorage`, so another tab's boundary counts too). Typing goes on as well, without the browser keeping what was
+  typed: with each answer to a typing check ca-service returns a carry, the last windows' digraph steps sealed with
+  AES-256-GCM under a key derived from `CA_SIGNING_SECRET` (HKDF, a label of its own) and bound to the tenant and the
+  user. The page keeps only that ciphertext and sends it with the next page's checks (`typingCarry`); ca-service
+  stores nothing of it and refuses it when it was altered, made under other settings or step rules, is older than
+  35 s from another page (5 minutes on the same page), or was made before the user's carry epoch changed: a lock, an
+  unlock or any passkey, a typing reset, top-up or adaptive retrain, the organisation turning typing off, a sign-out
+  (`/v1/sdk/keystroke/carry/end`, `/v1/server/keystroke/carry/end`). The page's own rules still decide its own
+  typing (the fast path, paste, typing that cannot be verified). `services/ca-service/lib/typingCarry.js`.
 - **Onboarding modes:** `eager` (popup enrolls everything missing at load) vs `lazy`
   (passkey only; each modality enrolls when its panel toggle is turned on). Lazy is active.
 - **Adaptive retraining, through the popup (since 2026-10-05):** after a sustained clean run the

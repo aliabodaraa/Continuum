@@ -18,6 +18,7 @@ const studyLog = require("./lib/studyLog");
 const appSettings = require("./lib/appSettings");
 const runtimeSettings = require("./lib/runtimeSettings");
 const adaptive = require("./lib/adaptive");
+const typingCarry = require("./lib/typingCarry");
 const { ModelUnavailableError } = require("./lib/modelClient");
 
 const PORT = Number(process.env.PORT || 4100);
@@ -272,8 +273,13 @@ const SETTINGS_VERSIONED = /^\/v1\/(keystroke\/(config|check|enroll|contribute|s
 app.use((req, res, next) => {
   if (!SETTINGS_VERSIONED.test(req.path)) return next();
   const json = res.json.bind(res);
-  res.json = (body) => json(req.identity && body && typeof body === "object" && !Array.isArray(body) && body.settingsVersion === undefined
-    ? { ...body, settingsVersion: appSettings.versionFor(req) } : body);
+  res.json = (body) => {
+    // These calls show this service the organisation's settings often: typing turned off there ends the typing that
+    // goes on from page to page (lib/typingCarry.js noteSettings, 2026-11-29).
+    if (req.identity) typingCarry.noteSettings(req.identity, appSettings.forRequest(req).keystroke);
+    return json(req.identity && body && typeof body === "object" && !Array.isArray(body) && body.settingsVersion === undefined
+      ? { ...body, settingsVersion: appSettings.versionFor(req) } : body);
+  };
   next();
 });
 
@@ -453,6 +459,9 @@ app.post("/v1/keystroke/enroll", requireIdentity, channelOn("keystroke"), async 
       samplePurpose: topUp ? TOPUP_WAITING : "enrollment", sourcePath: sourcePath || "/enroll.html", isTraining: !topUp,
     });
     if (topUp) {
+      // A typing top-up is a boundary for the typing carried between pages (lib/typingCarry.js, 2026-11-29): nothing typed
+      // before it goes on to another page.
+      await typingCarry.boundary(userId);
       // It waits, the last one too: the confirm route (/v1/keystroke/topup/confirm) makes them training samples.
       const waiting = await topUpWaitingIds(userId, trainedAt);
       return res.json({ ok: true, textId, trained: true, training: false, topUp: { added: Math.min(waiting.length, KS_TOPUP_SAMPLES), needed: KS_TOPUP_SAMPLES },
@@ -487,13 +496,36 @@ app.post("/v1/keystroke/check", requireIdentity, channelOn("keystroke"), exclude
     // A client may send the trimmed text's LENGTH instead of the text (the study extension does).
     const typedLength = textContent != null ? String(textContent).trim().length : Number(textLength);
     // More pastes into one field than the organisation allows: judged whatever was typed, because the clients
-    // send a check at every paste and a paste that no typing follows must still be caught.
+    // send a check at every paste and a paste that no typing follows must still be caught. Only this page's events
+    // count: a carry from the last page brings no paste (its pastes were judged there) and no event at all.
     const pasteViolation = ks.pastePolicyViolation(keystrokeEvents, appCfg.pasteAllowance);
     // The minimum counts what was typed, not only what is still in the field (2026-11-08): a chat box emptied at every
     // send never held 70 characters, so its typing was never checked. The printable keys sent count as well.
-    const gateLength = Math.max(Number.isFinite(typedLength) ? typedLength : 0, ks.printableKeyCount(keystrokeEvents));
+    const ownLength = Math.max(Number.isFinite(typedLength) ? typedLength : 0, ks.printableKeyCount(keystrokeEvents));
+    // ---- the typing carried from the last page of the tab (lib/typingCarry.js, 2026-11-29) ----
+    // A client that takes part sends `typingCarry` (with the token of its last answer when it has one) and gets one back.
+    // An accepted carry gives the steps of the last windows typed before this page (lead) and the characters typed
+    // there; the decision goes on across them. A refused one changes nothing: the check is the page's own, as before.
+    const carrying = typingCarry.requested(req.body);
+    const pageSteps = carrying ? ks.eventStepsTimed(keystrokeEvents) : null;
+    // the page's key presses in time order: their first ones recognise a later check of the same page
+    const pagePresses = carrying ? ks.normalizeEvents(keystrokeEvents).filter((e) => e.eventType === "keydown").map((e) => [e.keyCode, e.timestampRelative]) : null;
+    const carryCtx = carrying ? { identity: req.identity, settingsVersion: appSettings.versionFor(req), epoch: await typingCarry.epoch(userId),
+      geometry: ks.STEP_RULES, now: Date.now(), pageSteps, pagePresses } : null;
+    const taken = carrying ? typingCarry.open({ ...carryCtx, token: typingCarry.tokenOf(req.body) }) : { status: "none" };
+    const carried = taken.status === "used" ? { ...taken, lead: taken.lead.map(ks.stepFromParts) } : null;
+    const carryReply = (token) => (carrying ? { typingCarry: { status: taken.status, ...(taken.reason ? { reason: taken.reason } : {}),
+      ...(carried ? { samePage: carried.samePage } : {}), ...(token ? { token } : {}) } } : {});
+    // The minimum counts the characters typed on the earlier pages of the carry too.
+    const gateLength = ownLength + (carried ? carried.typedBefore : 0);
     if (!pasteViolation && gateLength < ks.minTextChars(packetWindows)) {
-      return res.json({ ok: true, checked: false, message: "More typed text is required before rhythm verification" });
+      return res.json({ ok: true, checked: false, message: "More typed text is required before rhythm verification", ...carryReply() });
+    }
+    // A check of a page that goes on from the last one judges typing of this page: never the carried windows alone. Its
+    // windows begin at the carried ones' stride, so its first window of its own comes after ten digraph steps (about
+    // eleven keys), as the mouse waits for a window of the new page's own movement (sdk/guard.js).
+    if (!pasteViolation && carried && Math.floor(pageSteps.length / ks.WINDOW_STRIDE) < 1) {
+      return res.json({ ok: true, checked: false, message: "More typing on this page is required before rhythm verification", ...carryReply() });
     }
     const checkQuality = ks.typingQuality(textContent, keystrokeEvents, Number.isFinite(typedLength) ? typedLength : 0);
     if (keystrokeTimings) {
@@ -517,7 +549,7 @@ app.post("/v1/keystroke/check", requireIdentity, channelOn("keystroke"), exclude
     const degenerateInput = lowDiversity || chaoticInput;
     const evaluation = pasteViolation
       ? pastePolicyEvaluation(checkQuality, keystrokeTimings)
-      : await ks.evaluateKeystrokes({ events: keystrokeEvents, timings: keystrokeTimings, userId, db, packetWindows });
+      : await ks.evaluateKeystrokes({ events: keystrokeEvents, timings: keystrokeTimings, userId, db, packetWindows, leadSteps: carried ? carried.lead : null });
 
     const warmupScores = Array.isArray(evaluation.recentWindowScores) ? evaluation.recentWindowScores.map(Number) : [];
     const warmupLows = warmupScores.filter((s) => s < ks.WINDOW_DECISION_THRESHOLD).length;
@@ -533,10 +565,21 @@ app.post("/v1/keystroke/check", requireIdentity, channelOn("keystroke"), exclude
     // second keeps every check in warm-up, a free pass. Twice the keys a packet needs with the packet still not full is
     // unverifiable, as typing that yields no window at all is.
     const keysSent = Number(((evaluation.metrics || {}).keyCount) || 0);
+    // With carried typing these rules look at this page's own typing (its keys, its windows), as on a page reached with
+    // nothing carried: the windows of the earlier pages, judged there, never hide what this page's typing is.
+    const ownWindows = carried ? ks.windowCountOfSteps(pageSteps.length) : Number(evaluation.windowCount || 0);
     const sparseTyping = !isPastePolicy && evaluation.modelAvailable !== false &&
       keysSent >= 2 * ks.minTextChars(packetWindows) && keysSent >= 2 * (ks.WINDOW_SIZE + ks.WINDOW_STRIDE * packetWindows) &&
-      Number(evaluation.windowCount || 0) <= packetWindows;
-    const unverifiable = evaluation.unverifiable === true || sparseTyping;
+      ownWindows <= packetWindows;
+    // This page's own windows are the last of the packet, cut as they would be alone. Judged alone, they keep the rules
+    // a page without a carry has (2026-11-29): its warm-up fast path (most of its first windows low) and typing that
+    // makes no window at all ask for the passkey, whatever the carried windows before them say. So a carry, kept or
+    // replayed, never makes a decision more lenient than the page's own typing alone would.
+    const ownScores = carried && ownWindows > 0 ? warmupScores.slice(-Math.min(ownWindows, warmupScores.length)) : [];
+    const ownFastPath = !!carried && !isPastePolicy && ownWindows >= ks.WARMUP_FAST_MIN_WINDOWS && ownWindows <= packetWindows &&
+      ownScores.filter((s) => s < ks.WINDOW_DECISION_THRESHOLD).length >= Math.ceil(ownWindows * ks.WARMUP_FAST_FRACTION);
+    const ownUnverifiable = !!carried && !isPastePolicy && evaluation.modelAvailable !== false && ownWindows === 0 && keysSent >= ks.UNVERIFIABLE_KEY_COUNT;
+    const unverifiable = evaluation.unverifiable === true || sparseTyping || ownUnverifiable;
     // No typing profile yet (or one from an older feature scheme): nothing to judge, so no verdict and no token,
     // unless the input itself asks for the passkey (pastes beyond the allowance, degenerate typing). It used to be
     // signed "genuine" once the text was long enough.
@@ -546,22 +589,30 @@ app.post("/v1/keystroke/check", requireIdentity, channelOn("keystroke"), exclude
       const windowCount = Number(evaluation.windowCount || 0);
       return res.json({
         ok: true, checked: false, rhythmEnrollmentRequired: true, packetWindows, warmup: windowCount <= packetWindows,
-        typingEvaluation: { windowCount, modelAvailable: false }, message: "No typing profile yet: no verdict.",
+        typingEvaluation: { windowCount, modelAvailable: false }, message: "No typing profile yet: no verdict.", ...carryReply(),
       });
     }
     const isWarmup = Number(evaluation.windowCount || 0) <= packetWindows &&
-      !overwhelmingImpostor && !unverifiable && !isPastePolicy && !degenerateInput;
+      !overwhelmingImpostor && !unverifiable && !isPastePolicy && !degenerateInput && !ownFastPath;
     // The decision is the packet vote itself (Lu et al., 2020, here over the organisation's packet, twenty
     // windows by default): a check whose last windows are at least half below 0.50 asks for the passkey at
-    // once. Nothing is carried from one check to the next. Degenerate input is unverifiable even when the
-    // model scores it genuine, so it forces suspicion.
-    const effectiveSuspicious = (!isWarmup && evaluation.isSuspicious) || degenerateInput || sparseTyping;
+    // once. Nothing of the decision is carried from one check to the next; the windows of the last page of the tab are,
+    // when a carry brings them (2026-11-29), and the packet runs across them as across one page. Degenerate input is
+    // unverifiable even when the model scores it genuine, so it forces suspicion; so do this page's own windows when,
+    // judged alone, they would ask for the passkey (ownFastPath, ownUnverifiable).
+    const effectiveSuspicious = (!isWarmup && evaluation.isSuspicious) || degenerateInput || sparseTyping || ownFastPath || ownUnverifiable;
     // What the answer and its signed token say: the model's packet vote, and degenerate input too (the decision above
     // asks for the passkey on it, but until 2026-11-08 the token was signed from the vote alone, so "genuine").
     // Warm-up keeps the vote's own value, which the SDK's post-step-up probation reads.
-    const verdictSuspicious = evaluation.isSuspicious === true || degenerateInput || sparseTyping;
+    const verdictSuspicious = evaluation.isSuspicious === true || degenerateInput || sparseTyping || ownFastPath || ownUnverifiable;
     const passkeyTriggered = !!hasPasskey && effectiveSuspicious;
     if (passkeyTriggered) await lock.setLocked(userId);
+    // What the next check of this page, or the next page of the tab, goes on from: none once the account is being locked
+    // (the lock is a boundary), nor from a paste ruling or with no profile (no window was judged).
+    const outCarry = carrying && !passkeyTriggered && !isPastePolicy && evaluation.modelAvailable !== false
+      ? typingCarry.make({ ...carryCtx, lead: carried ? carried.lead : [], typedBefore: carried ? carried.typedBefore : 0,
+        pageTyped: ownLength, keepWindows: ks.SCORED_WINDOW_COUNT })
+      : null;
 
     await ks.logAuthDecision(userId, db, { source: "check", evaluation, passkeyTriggered });
     // User study (lib/studyLog.js; a no-op outside it): the packet's full-precision scores and keys.
@@ -576,6 +627,8 @@ app.post("/v1/keystroke/check", requireIdentity, channelOn("keystroke"), exclude
         packetSuspicious: evaluation.isSuspicious === true, windowTotal: Number(evaluation.windowCount || 0),
         overwhelmingImpostor, unverifiable, pastePolicy: isPastePolicy, degenerateInput,
         hasPasskey: !!hasPasskey, modelAvailable: evaluation.modelAvailable !== false, packetWindows,
+        // the typing carried from the last page (counts only): its steps, this page's own windows, their own fast path
+        ...(carried ? { carriedSteps: carried.lead.length, ownWindows, ownFastPath } : {}),
       },
     }) : null;
 
@@ -599,6 +652,7 @@ app.post("/v1/keystroke/check", requireIdentity, channelOn("keystroke"), exclude
           : sparseTyping ? "Typing this slow never fills a packet and can't verify identity. Passkey verification required."
           : "Typing rhythm does not match. Passkey verification required.")
         : isWarmup ? "Warming up — building the first evaluation packet." : "Typing rhythm verified.",
+      ...carryReply(outCarry),
     });
   } catch (err) { return sendError(res, "check", err, { checked: false }); }
 });
@@ -640,7 +694,8 @@ app.post("/v1/keystroke/contribute", requireIdentity, channelOn("keystroke"), ex
         message: `${pending} samples are ready. Retrain your model (with your passkey) before adding more.` });
     }
     // The SDK sends only the typing since the previous sample, and its length, not the field's whole text;
-    // a client that still sends the text is measured on the text.
+    // a client that still sends the text is measured on the text. A sample is this page's own typing only: a carry from
+    // the last page of the tab (typingCarry, lib/typingCarry.js) is never opened here, so nothing carried is learned.
     const { textContent, keystrokeEvents } = req.body;
     const quality = ks.typingQuality(textContent != null ? textContent : null, keystrokeEvents, req.body.textLength);
     if (!quality.acceptableForEnrollment) {
@@ -718,6 +773,8 @@ app.post("/v1/keystroke/contribute", requireIdentity, channelOn("keystroke"), ex
 app.post("/v1/keystroke/adaptive/confirm", requireIdentity, channelOn("keystroke"), async (req, res) => {
   try {
     const userId = uid(req);
+    // The passkey verified for this retrain is a boundary for the typing carried between pages (lib/typingCarry.js).
+    await typingCarry.boundary(userId);
     const st = appSettings.forRequest(req);
     if (st.adaptive === "off") return res.status(409).json({ ok: false, error: "adaptive_disabled" });
     const pending = await adaptive.pendingCount(userId);
@@ -738,6 +795,8 @@ app.post("/v1/keystroke/topup/confirm", requireIdentity, channelOn("keystroke"),
   try {
     const userId = uid(req);
     if (await refuseIfLocked(res, userId)) return;
+    // The end of a top-up is a boundary for the typing carried between pages, as its samples are (lib/typingCarry.js).
+    await typingCarry.boundary(userId);
     const { trained, trainedAt } = await ks.getUserTypingStatus(userId, db);
     if (!trained) return res.status(409).json({ ok: false, error: "not_enrolled" });
     const waiting = await topUpWaitingIds(userId, trainedAt);
@@ -757,12 +816,21 @@ app.post("/v1/keystroke/topup/confirm", requireIdentity, channelOn("keystroke"),
 // (lib/keystrokeSecurity.js). The owed training is cancelled, the running job included, so a new enrolment queues its own.
 app.post("/v1/keystroke/reset", requireIdentity, aw(async (req, res) => {
   const userId = uid(req);
+  await typingCarry.boundary(userId);   // nothing typed before the reset goes on to another page (lib/typingCarry.js)
   await db.run("UPDATE keystroke_texts SET is_training = 0 WHERE user_id = ?", userId);
   await ks.resetUserTypingProfile(userId, db);
   await adaptive.forget(userId);
   await topUpWaitingIds(userId, timeText(Date.now() + 60000));   // a top-up in progress goes with the profile (every waiting sample is older than that time)
   await trainingQueue.cancel(userId, "keystroke", "typing profile reset");
   res.json({ ok: true, message: "Typing rhythm enrollment was reset", typingStatus: await ks.getUserTypingStatus(userId, db) });
+}));
+
+// A sign-out (2026-11-29): the typing carried between the pages of a tab ends with the session it belongs to (lib/typingCarry.js).
+// The organisation's backend calls it when its user signs out (the demo app does, apps/demo routes/auth/auth.js), and the SDK
+// when the user signs out from its own windows. It changes the user's carry epoch and nothing else.
+app.post("/v1/keystroke/carry/end", requireIdentity, aw(async (req, res) => {
+  await typingCarry.boundary(uid(req));
+  res.json({ ok: true });
 }));
 
 // ---- training jobs (durable queue) ----

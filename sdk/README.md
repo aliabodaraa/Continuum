@@ -30,7 +30,12 @@ sdk/
      (2026-11-29): a page hands the next its panel as it looked (drawn at once, with no entrance) and
      the mouse's last steps (|dx|,|dy| only, in sessionStorage, for the same user, within 15 s, at most
      30 s old, never across a lock, an unlock, a top-up, a reset or a sign-out), so the mouse does not
-     warm up again on every page; typing hands over nothing of what was typed. The Arabic phrases are in js/guard-ar.js, loaded
+     warm up again on every page. Typing goes on too (2026-11-29), from a carry ca-service seals with a
+     key only it holds (services/ca-service/lib/typingCarry.js): the page keeps that ciphertext and
+     nothing else of its typing, sends it with the next page's checks (same user, within 30 s), and
+     ca-service refuses it after a lock, any passkey, a typing reset or top-up, the organisation
+     turning typing off, or a sign-out. The SDK's own sign-out ends it (/v1/sdk/keystroke/carry/end); a
+     backend that signs users out itself calls /v1/server/keystroke/carry/end. The Arabic phrases are in js/guard-ar.js, loaded
      only when Arabic is used; the enrolment passages stay English (the typing model is trained on them). -->
 <script>
   // after your own login, hand the SDK a backend-signed identity token
@@ -45,6 +50,8 @@ only to the gateway. See the gateway + `@continuum/node` for the server side.
 editor (`contenteditable`) on the page, and the typed text's length, never the text itself.
 Password fields send timing with key code 0. Field types the organisation never watches
 (console → Protection; `hidden` by default) send nothing, and the server drops them too.
+Between the pages of a tab the page holds one thing of its typing: the carry above, which only
+ca-service can open (in memory, and in sessionStorage for the moment of a navigation).
 
 ## Served by
 - **Gateway** (`services/gateway`) → mounts this folder at `/app/sdk-public`; this

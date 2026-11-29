@@ -170,11 +170,13 @@ test("before a full packet there is only warm-up, unless three quarters of the w
   assert.equal(clear.d.requiresPasskeyChallenge, true);
 });
 
+// This user's rows only (2026-11-29): a lock of another user above changes that user's typing carry epoch
+// (lib/typingCarry.js), a row of decision_state; the checks themselves still write none.
 test("nothing about the typing checks is carried from one check to the next", async () => {
   await check(1007, { low: 10, hasPasskey: false });
   await check(1007, { low: 2, hasPasskey: false });
   const ro = new Database(DB_PATH, { readonly: true });
-  try { assert.equal(ro.prepare("SELECT COUNT(*) AS n FROM decision_state").get().n, 0); } finally { ro.close(); }
+  try { assert.equal(ro.prepare("SELECT COUNT(*) AS n FROM decision_state WHERE user_id = 1007").get().n, 0); } finally { ro.close(); }
 });
 
 // ---- evasions closed on 2026-11-08: a field kept short, typing at about one key a second

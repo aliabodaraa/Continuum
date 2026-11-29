@@ -17,6 +17,8 @@ module.exports = {
   // The end of a top-up: the samples reach the model only with the stepUpToken of a second verification, made after them.
   keystrokeTopUpConfirm: (userId, stepUpToken) => request("POST", "/keystroke/topup/confirm", userId, { stepUpToken }),
   keystrokeCheck: (userId, body) => request("POST", "/keystroke/check", userId, body),
+  // A sign-out: the typing carried between the pages of a tab (typingCarry in the check above) ends with the session.
+  keystrokeCarryEnd: (userId) => request("POST", "/keystroke/carry/end", userId, {}),
   keystrokeContribute: (userId, body) => request("POST", "/keystroke/contribute", userId, body),
   // Pending adaptive samples -> retrain. Continuum asks for proof of a passkey verified moments ago: the
   // stepUpToken that passkeyClient.authComplete returned (2 minutes, once).

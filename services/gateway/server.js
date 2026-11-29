@@ -1413,6 +1413,8 @@ app.post("/v1/sdk/study/prompt", auth, async (req, res) => relay(res, await fwd(
 // Adaptive learning: contribute a clean, high-confidence sample to the user's
 // training set (the CA retrains every N samples, validation-gated).
 app.post("/v1/sdk/keystroke/contribute", auth, async (req, res) => relay(res, await fwd(`${CA_URL}/v1/keystroke/contribute`, "POST", { ...req.body, userId: req.uid }, caAssert(req))));
+// The whole body goes on, the typing carried from the last page of the tab with it (typingCarry, 2026-11-29: a token
+// that ca-service seals and only ca-service can open), and its answer's new carry comes back to the page as is.
 app.post("/v1/sdk/keystroke/check", auth, async (req, res) => {
   const r = await fwd(`${CA_URL}/v1/keystroke/check`, "POST", { ...req.body, userId: req.uid, hasPasskey: await hasPasskey(req.uid, { stepUp: true }) }, caAssert(req));
   let d; try { d = JSON.parse(r.text); } catch (e) { return relay(res, r); }
@@ -1423,6 +1425,10 @@ app.post("/v1/sdk/keystroke/check", auth, async (req, res) => {
   }
   res.status(r.status).json(d);
 });
+
+// A sign-out from the SDK's own windows (2026-11-29): the typing carried between the pages of a tab ends with it
+// (ca-service lib/typingCarry.js). Nothing of the caller's body goes on.
+app.post("/v1/sdk/keystroke/carry/end", auth, async (req, res) => relay(res, await fwd(`${CA_URL}/v1/keystroke/carry/end`, "POST", { userId: req.uid }, caAssert(req))));
 
 // mouse
 app.post("/v1/sdk/mouse/enroll", auth, (req, res) => enrol(req, res, "mouse"));
@@ -1584,6 +1590,8 @@ const SERVER_CA_ROUTES = [
   ["post", "/lock/set", () => "/v1/lock/set"],
   ["post", "/lock/clear", () => "/v1/lock/clear"],
   ["get", "/lock/status", (r) => `/v1/lock/status/${r.uid}`],
+  // the organisation's user signed out: the typing carried between the pages of a tab ends (2026-11-29)
+  ["post", "/keystroke/carry/end", () => "/v1/keystroke/carry/end"],
 ];
 for (const [method, p, target] of SERVER_CA_ROUTES) {
   app[method]("/v1/server" + p, serverAuth, serverRoute(async (req, res) => {

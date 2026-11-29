@@ -3,6 +3,7 @@
 // session — can tell on page load that the passkey must come first (sdk/guard.js gatewayFlow), and so that a
 // locked account adds nothing to its profile (server.js refuseIfLocked).
 const db = require("../db");
+const typingCarry = require("./typingCarry");
 
 async function setLocked(userId) {
   await db.run(
@@ -17,10 +18,15 @@ async function setLocked(userId) {
   await db.run("DELETE FROM mouse_use_windows WHERE user_id = ?", userId);
   // and the collection's own state: which client feeds it, whose first check was remembered, its pace (lib/mouse.js)
   await db.run("DELETE FROM decision_state WHERE user_id = ? AND key IN ('mouse_use_extension', 'mouse_use_primed', 'mouse_use_budget')", userId);
+  // Nor does any typing from before the lock go on to another page of the site (2026-11-29, lib/typingCarry.js).
+  await typingCarry.boundary(userId);
 }
 
+// Called after every passkey the gateway verifies (and the demo app's own), locked or not: the passkey says who is there
+// from now on, so the typing carried between pages starts again after it too (lib/typingCarry.js).
 async function clearLocked(userId) {
   await db.run("DELETE FROM session_locks WHERE user_id = ?", userId);
+  await typingCarry.boundary(userId);
 }
 
 async function isLocked(userId) {

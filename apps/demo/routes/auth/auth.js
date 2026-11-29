@@ -201,6 +201,9 @@ router.post("/login/passkey-unavailable", async (req, res) => {
 });
 
 router.post("/logout", (req, res) => {
+  // The typing carried between the pages of the tab ends with this session (Continuum, 2026-11-29): a carry the pages
+  // still hold is refused after the sign-out, on any page and in any tab.
+  if (req.session.userId) ca.keystrokeCarryEnd(req.session.userId).catch(() => {});
   req.session.destroy((err) => {
     if (err) return res.status(500).json({ error: err.message });
     res.json({ ok: true, message: "Logged out" });

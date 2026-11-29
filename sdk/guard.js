@@ -75,10 +75,23 @@
   // starts, and again when its first check would carry them), and only if nothing emptied the buffers since they began: a
   // lock, an unlock, a top-up opened, a reset, a model built, a channel turned off, a sign-out (markBoundary leaves a new
   // mark in localStorage, so one in another tab of the site counts too). A page left while locked, while a pad is open or
-  // with the mouse off leaves no steps. Typing hands nothing over: its events hold the codes of the keys typed, the text
-  // in all but name, and they are not stored.
+  // with the mouse off leaves no steps.
+  //  • SS_KS_CARRY (2026-11-29, the owner's option B): the typing. Its events hold the codes of the keys typed, the text in
+  //    all but name, so the page never keeps them: ca-service answers each typing check with a carry it sealed (the last
+  //    windows of the typing so far, encrypted and authenticated with a key only it holds; lib/typingCarry.js there), and
+  //    the page keeps that ciphertext and nothing else, in memory, and here only for the moment of a navigation (taken
+  //    out when the next page reads it, when this page is shown again, and a few seconds after it was left). The next
+  //    page sends it with its checks and the decision goes on from it (takeKsCarry); its first check goes out after a
+  //    window of its own typing, about eleven keys, and the 80 characters count the earlier pages' typing too.
+  //    It is taken over on the mouse's terms (the same user, within CARRY_NAV_MS, not from the sign-in page, its last key
+  //    at most KS_CARRY_IDLE_MS old when the page starts and when its first check would send it), against a mark of its
+  //    own (LS_KS_BOUNDARY, markKsBoundary: a lock, an unlock or any passkey, a sign-out, another user, typing turned
+  //    off, a typing reset, top-up or retrain), and ca-service refuses it too when it is old, altered, for another user
+  //    or organisation, or made before such a boundary. A carry refused or let go changes nothing: the page goes on from
+  //    its own typing, as every page did before.
   var SS_PANEL = "continuumGuardPanel", SS_CARRY = "continuumGuardCarry", LS_BOUNDARY = "continuumGuardBoundary";
   var CARRY_NAV_MS = 15000, CARRY_IDLE_MS = 30000, CARRY_MAX_STEPS = 2000;
+  var SS_KS_CARRY = "continuumGuardKsCarry", LS_KS_BOUNDARY = "continuumGuardKsBoundary", KS_CARRY_IDLE_MS = 30000, KS_CARRY_MAX_CHARS = 65536;
 
   // ---------- language and colours ----------
   // Chosen by the organisation (its console, or the operator's default): panelLanguage auto | en | ar and
@@ -197,7 +210,7 @@
     pkRegOpts: "/v1/sdk/passkey/register/options", pkRegDone: "/v1/sdk/passkey/register/complete",
     pkAuthOpts: "/v1/sdk/passkey/auth/options", pkAuthDone: "/v1/sdk/passkey/auth/complete",
     lockStatus: "/v1/sdk/lock/status", adaptiveRetrain: "/v1/sdk/keystroke/adaptive/retrain",
-    mouseUseSample: "/v1/sdk/mouse/use-sample",
+    mouseUseSample: "/v1/sdk/mouse/use-sample", ksCarryEnd: "/v1/sdk/keystroke/carry/end",
   } : {
     config: "/api/text/config", ksStatus: "/api/text/typing-status", ksEnroll: "/api/text/enroll", ksCheck: "/api/text/check", ksContribute: "/api/text/contribute",
     mouseEnroll: "/api/mouse/enroll", mouseCheck: "/api/mouse/check", mouseStatus: "/api/mouse/status",
@@ -614,16 +627,17 @@
   // ---- the panel handed from one page of the tab to the next (SS_PANEL, 2026-11-29) ----
   // What the panel shows, as paintSnapshot draws it on the next page: the two rows (their state, as setRow keeps it), the
   // summary, the switches and which controls are shown, the language and colours, and, in Arabic, the panel's own words.
-  // Typing starts again on every page (its events are not handed over), so its row is written as it will be there.
+  // Typing starts again on the next page unless its carry goes with it (ksGoesOn, SS_KS_CARRY), so without one its row is
+  // written as it will be there.
   var PANEL_WORDS = ["Typing", "Mouse", "keystroke:", "mouse:", "Add typing samples", "Add mouse samples", "Typing protection", "Mouse protection",
     "Collapse", "Expand", "type {n} characters to start"];
-  function panelSnapshot() {
+  function panelSnapshot(ksGoesOn) {
     var row = function (ch) { var st = ch && ch.state; return st ? { cls: st.cls, text: st.text, vars: st.o.vars || null, pct: st.o.pct != null ? st.o.pct : null, prog: st.prog } : null; };
     var shown = function (n) { return !!n && n.style.display !== "none"; }, on = function (n) { return !!n && n.classList.contains("on"); };
     var s = { v: 1, at: Date.now(), lang: LANG, theme: THEME, hide: panelEl.style.display === "none", ks: row(KS), ms: row(MS),
       sum: { cls: String(sumDotEl.className).replace(/^sdot\s*/, "") || "mut", key: sumEl.getAttribute("data-t") || "" },
       ksOn: on(ksToggleEl), msOn: on(toggleEl), ksAdd: shown(ksAddEl), ksSwitch: shown(ksToggleEl), msAdd: shown(msAddEl), msSwitch: shown(toggleEl) };
-    if (started && ksOn && !ksBuilding && !locked && !signedOut && cfg.keystroke !== "off" && s.ks && s.ks.cls !== "mut") s.ks = { cls: "col", text: "type {n} characters to start", vars: { n: KS_MIN_CHARS }, pct: null, prog: 0 };
+    if (!ksGoesOn && started && ksOn && !ksBuilding && !locked && !signedOut && cfg.keystroke !== "off" && s.ks && s.ks.cls !== "mut") s.ks = { cls: "col", text: "type {n} characters to start", vars: { n: KS_MIN_CHARS }, pct: null, prog: 0 };
     var d = LANG === "ar" ? window.continuumGuardAR : null;
     if (d) {
       s.dict = {};
@@ -745,8 +759,8 @@
   // verdict: the check's answer, when there is one (a paste lock says so instead of blaming the rhythm).
   function showModal(modality, verdict) {
     // A lock: no movement from here on is the user's until the passkey says so. Nor is any from before it handed to the
-    // next page (markBoundary): what the buffers hold may be the person the lock is about.
-    markBoundary();
+    // next page (markBoundary): what the buffers hold may be the person the lock is about. Nor any typing (markKsBoundary).
+    markBoundary(); markKsBoundary();
     abortUseSample();
     if (museEl) museEl.style.display = "none";   // the server drops what was collected around a lock (drawMouseUse)
     // The adaptive prompt sits above every window of the panel, and its sample would be refused while locked (2026-11-25).
@@ -770,7 +784,7 @@
   function sessionEnded() {
     if (signedOut) return;
     signedOut = true;
-    markBoundary(); handOverBlocked = true;   // the next page (after the sign-in) starts from nothing
+    markBoundary(); markKsBoundary(); handOverBlocked = true;   // the next page (after the sign-in) starts from nothing
     stopMouse(); abortUseSample();
     setKb("bad", "signed out — sign in again");
     if (mouseOn) setMouseRow("bad", "signed out — sign in again");
@@ -818,6 +832,9 @@
       ver = await reqJson("/api/webauthn/auth/complete", "POST", { userId: me.userId, challengeId: opt.d.challengeId, assertion: as2 });
     }
     if (!ver.ok) throw new Error((ver.d && ver.d.error) || t("Verification failed"));
+    // Every passkey verified is a boundary for the typing carried between pages (ca-service changes the user's carry
+    // epoch at each one): nothing typed before it goes on to another page. This page keeps its own typing.
+    markKsBoundary();
     return ver.d || {};
   }
 
@@ -892,7 +909,7 @@
     if (topUpWas[kind]) {
       topUpWas[kind] = false;
       if (kind === "mouse") { dropCarry(); restartStream(); }
-      else { if (ksTracker) ksTracker.reset(); contribEndIdx = 0; lastCheckedWindowCount = 0; ksMissedWindow = false; ksPastePending = false; }
+      else { dropKsCarry(); ksBufferAnew(); contribEndIdx = 0; lastCheckedWindowCount = 0; ksMissedWindow = false; ksPastePending = false; }
     }
     return false;
   }
@@ -918,10 +935,11 @@
       // check counters, so the window baseline restarts from zero with the tracker.
       // (Resetting the tracker alone left lastCheckedWindowCount stale-high, which
       // silently froze keystroke checks until ~200 more keystrokes caught up.)
-      if (ksTracker) ksTracker.reset();
+      // The unlock is a boundary for every page of the site: no step from before it is taken over by the next page
+      // either, and no typing (markKsBoundary); the typing after it starts under the new mark (ksBufferAnew).
+      markKsBoundary(); ksBufferAnew();
       contribEndIdx = 0;
       lastCheckedWindowCount = 0; checkInFlight = false; ksMissedWindow = false; ksPastePending = false;
-      // The unlock is a boundary for every page of the site: no step from before it is taken over by the next page either.
       markBoundary(); restartStream();
       lastKsPct = null; lastMousePct = null;   // the verdict that caused the lock is over: no stale score beside the next "analyzing"
       locked = false; onProbation = true; hideModal(); setKb("ok", "verified ✓"); if (mouseOn) setMouseRow("ok", "watching");
@@ -1274,7 +1292,12 @@
   // Sign the user out (the × on mandatory popups). Same-origin so the app's session
   // cookie is cleared; a consumer overrides the endpoints via data-logout-url/login-url.
   function doLogout() {
-    markBoundary(); handOverBlocked = true;   // nothing of this session goes to the next page
+    markBoundary(); markKsBoundary(); handOverBlocked = true;   // nothing of this session goes to the next page
+    // The typing carried between pages ends with the session at Continuum too, so a carry kept anywhere is refused after
+    // it (2026-11-29). The demo app's backend does it at its own sign-out; an organisation's backend may call its route.
+    if (MODE === "gateway" && sessionToken) {
+      try { fetch(url(EP.ksCarryEnd), { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", Authorization: "Bearer " + sessionToken }, body: "{}" }).catch(function () {}); } catch (e) {}
+    }
     var toSignIn = function () { location.href = cfg.loginUrl; };
     if (!cfg.logoutUrl) { toSignIn(); return; }
     try { fetch(cfg.logoutUrl, { method: "POST", credentials: "include" }).finally(toSignIn); }
@@ -2170,6 +2193,90 @@
   // ================= GUARD LOOPS =================
   var ksTracker = null, ksOn = false, lastCheckedWindowCount = 0, checkInFlight = false, ksMissedWindow = false, ksPastePending = false;
   var cleanRun = 0, lastContributeKeys = -1e9, activeField = null, contributing = false, learnVisible = false;
+  // ---- the typing carried from page to page (2026-11-29, see SS_KS_CARRY at the top) ----
+  // ksCarry: the sealed token the next check sends (the last page's at first, then each answer's own); ksCarryLast: when
+  // the typing in it ended (when its check was sent); ksCarryPrev: true while it is still the last page's, whose first
+  // check here must come within KS_CARRY_IDLE_MS; ksPrevWins, ksPrevTyped: the windows and characters of the earlier
+  // pages this page goes on from (0: from nothing); ksMark: the typing mark (markKsBoundary) when this page's typing
+  // began; ksCarryIn: what the last page left, until the typing starts. The page cannot read the token, and never needs
+  // to: what it shows and counts comes from the token's readable header (ksCarryHead) and from the answers.
+  var ksCarry = null, ksCarryLast = 0, ksCarryPrev = false, ksPrevWins = 0, ksPrevTyped = 0, ksMark = ksBoundaryNow(), ksCarryIn = null, ksCarryGoneT = null;
+  function ksBoundaryNow() { var m = ""; try { m = localStorage.getItem(LS_KS_BOUNDARY) || ""; } catch (e) {} return m; }
+  // A boundary for the typing (a lock, an unlock or any passkey, a sign-out, another user, typing turned off, a typing
+  // reset, top-up or retrain): nothing typed before it goes on to the next page, from this page or any page of the site
+  // in any tab. This page keeps its own typing, as before; it gives no carry until its typing starts again (ksBufferAnew).
+  function markKsBoundary() {
+    dropKsCarry();
+    try { localStorage.setItem(LS_KS_BOUNDARY, Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10)); } catch (e) {}
+  }
+  // May this page's typing go on to the next page (and ask for a carry)? Not after a typing boundary since it began.
+  function ksCarryAllowed() { return ksMark === ksBoundaryNow(); }
+  // This page's typing starts again from nothing, under the mark in force now.
+  function ksBufferAnew() { if (ksTracker) ksTracker.reset(); ksMark = ksBoundaryNow(); }
+  // The carried typing is let go: the page goes on from its own typing alone, its windows counted alone again.
+  function letKsCarryGo() {
+    var was = ksCarry || ksPrevWins;
+    ksCarry = null; ksCarryPrev = false; ksPrevWins = 0; ksPrevTyped = 0;
+    if (was) lastCheckedWindowCount = ksWindowCount(currentKeys());
+  }
+  // Nothing of this page's typing goes to the next page, and nothing the last page left is taken.
+  function dropKsCarry() { ksCarryIn = null; letKsCarryGo(); try { sessionStorage.removeItem(SS_KS_CARRY); } catch (e) {} }
+  // The readable part of a token (ca-service authenticates it with the rest): the windows a next page goes on from (w)
+  // and the characters typed so far (n). Null for anything else.
+  function ksCarryHead(tok) {
+    try {
+      var p = String(tok).split(".");
+      if (p.length !== 3 || p[0] !== "kc1" || tok.length > KS_CARRY_MAX_CHARS) return null;
+      var h = JSON.parse(atob(p[1].replace(/-/g, "+").replace(/_/g, "/")));
+      return h && h.v === 1 && h.w >= 0 && isFinite(h.w) && h.n >= 0 && isFinite(h.n) ? h : null;
+    } catch (e) { return null; }
+  }
+  // What the last page left, as read when the script starts: well formed and recent.
+  function ksCarryFrom(o) {
+    if (!o || o.v !== 1 || !recent(o.at, CARRY_NAV_MS) || typeof o.uid !== "string" || typeof o.epoch !== "string" || !isFinite(o.last)) return null;
+    return typeof o.token === "string" && ksCarryHead(o.token) ? o : null;
+  }
+  // Taken when this page's typing starts: for the same user, with no typing boundary since it began, while its last key
+  // is at most KS_CARRY_IDLE_MS old. The panel then shows the typing where the last page left it. Returns whether it took it.
+  function takeKsCarry() {
+    var c = ksCarryIn; ksCarryIn = null;
+    if (!c || !ksTracker || c.uid !== signedInId() || c.epoch !== ksBoundaryNow() || !recent(c.last, KS_CARRY_IDLE_MS)) return false;
+    var hd = ksCarryHead(c.token);
+    if (!hd || !(hd.w > 0)) return false;
+    ksCarry = c.token; ksCarryLast = Number(c.last); ksCarryPrev = true; ksPrevWins = Number(hd.w); ksPrevTyped = Number(hd.n);
+    lastCheckedWindowCount = ksPrevWins;   // the first check here waits for a window of this page's own typing
+    if (ksPrevWins < RECENT_WINDOW_COUNT) {   // the warm-up goes on
+      setKb("col", "warming {n}/{m} windows", { vars: { n: ksPrevWins, m: RECENT_WINDOW_COUNT + 1 }, pct: lastKsPct, prog: ksPrevWins / (RECENT_WINDOW_COUNT + 1) });
+    } else {   // a full packet: the last page's verdict stands until this page's first check
+      var r = SNAP && SNAP.ks, pct = r && r.pct != null && isFinite(r.pct) ? Number(r.pct) : null;
+      if (pct != null) lastKsPct = pct;
+      if (r && r.cls === "ok") setKb("ok", "verified", { pct: pct, prog: pct != null ? pct / 100 : 1 });
+      else if (r && r.cls === "bad") setKb("bad", "suspicious", { pct: pct, prog: pct != null ? pct / 100 : 1 });
+      else setKb("mut", "analyzing…", { pct: lastKsPct });
+    }
+    return true;
+  }
+  // What this page's typing leaves for the next page of the tab, or null: the token of its last answer (or the last
+  // page's, not replaced yet), for whom, under which mark, and when its typing ended. Nothing while locked or signed out,
+  // with typing off, after a typing boundary, or when the typing in it is too old for the next page to take.
+  function ksCarryOut() {
+    if (!started) return ksCarryIn;   // left before its guard started: what it was given, as it was
+    var who = signedInId();
+    if (!ksCarry || !ksOn || !ksTracker || locked || signedOut || cfg.keystroke === "off" || who == null || !ksCarryAllowed() || !recent(ksCarryLast, KS_CARRY_IDLE_MS)) return null;
+    return { v: 1, uid: who, epoch: ksMark, at: Date.now(), last: ksCarryLast, token: ksCarry };
+  }
+  // The ciphertext stays in the tab's storage only for the moment of a navigation: a page that was only hidden takes it
+  // out again a little after CARRY_NAV_MS, or when it is shown again; the next page takes it out as it reads it.
+  function ksCarryGoesSoon() {
+    clearTimeout(ksCarryGoneT);
+    ksCarryGoneT = setTimeout(function () { try { sessionStorage.removeItem(SS_KS_CARRY); } catch (e) {} }, CARRY_NAV_MS + 1000);
+  }
+  // This page's windows as its checks count them: after the earlier pages' windows when it goes on from them (its own
+  // windows begin at their stride: one every ten digraph steps), else its own alone.
+  function ksWindowsNow(keys) {
+    var k = keys == null ? currentKeys() : keys;
+    return ksPrevWins ? ksPrevWins + Math.floor(Math.max(k - 1, 0) / WINDOW_STRIDE) : ksWindowCount(k);
+  }
   // Password fields ARE watched unless excluded: their timing is captured with keyCode 0 (the
   // tracker), and only their length counts toward the typed length.
   // A field's type for "fields never watched": an input's type, "textarea", or "contenteditable".
@@ -2218,12 +2325,13 @@
     else if (e && e.target && e.target.isContentEditable) { var ed = e.target; while (ed.parentElement && ed.parentElement.isContentEditable) ed = ed.parentElement; activeField = ed; }
     if (locked || signedOut || !ksOn || !ksTracker) return;
     if (topUpPause("keystroke")) return;
-    var typed = typedLength(currentTypedText());
+    // The minimum counts the characters typed on the earlier pages of a carry too (ksPrevTyped).
+    var typed = typedLength(currentTypedText()) + ksPrevTyped;
     if (typed < KS_MIN_CHARS) { setKb("col", "type {n}/{m} characters to start", { vars: { n: typed, m: KS_MIN_CHARS }, prog: typed / KS_MIN_CHARS }); return; }
     // Live feedback while the user keeps writing between verdicts (feels engaged
     // instead of frozen on the last "verified ✓").
     if (!checkInFlight) setKb("mut", "analyzing…", { pct: lastKsPct, keep: true });
-    if (ksWindowCount(ksKeyCount(ksTracker.getEvents())) <= lastCheckedWindowCount) return; // no new window yet
+    if (ksWindowsNow() <= lastCheckedWindowCount) return; // no new window yet
     if (checkInFlight) { ksMissedWindow = true; return; }
     runKsCheck();
   }
@@ -2240,18 +2348,32 @@
   // force: a paste's check, sent without a new window and before the text reaches the minimum length.
   async function runKsCheck(force) {
     if (locked || signedOut || !ksOn || !ksTracker) return;
+    // The last page's typing goes on only if this page's first check comes while it is recent (as the mouse's steps), and
+    // none goes on from typing that began before a typing boundary (here or in another tab).
+    if ((ksCarry || ksPrevWins) && (!ksCarryAllowed() || (ksCarryPrev && !recent(ksCarryLast, KS_CARRY_IDLE_MS)))) letKsCarryGo();
     var events = ksTracker.getEvents(), typed = typedLength(currentTypedText());
-    if (!force && typed < KS_MIN_CHARS) return;
+    if (!force && typed + ksPrevTyped < KS_MIN_CHARS) return;
     checkInFlight = true; ksMissedWindow = false; pulse(); setKb("mut", "checking…", { pct: lastKsPct, keep: true, busy: true });
     try {
       var timings = window.continuumKeystrokes.analyze(events);
       // The text's LENGTH only: what the user typed never leaves the page.
-      var r = await reqJson(EP.ksCheck, "POST", { textLength: typed, keystrokeEvents: events.slice(-1400), keystrokeTimings: timings, sourcePath: location.pathname });
+      var body = { textLength: typed, keystrokeEvents: events.slice(-1400), keystrokeTimings: timings, sourcePath: location.pathname };
+      // The page takes part in the typing carried from page to page: the token of its last answer goes with the check
+      // (sealed by ca-service; this page cannot read it). None once this page's own typing no longer fits in one check:
+      // by then the earlier pages' windows are long out of the packet, and the answer's carry is this page's own.
+      var sentAt = Date.now(), carryOk = ksCarryAllowed();
+      if (carryOk) body.typingCarry = { token: events.length <= 1400 ? ksCarry : null };
+      var r = await reqJson(EP.ksCheck, "POST", body);
       if (r.status === 401 && MODE === "demo") { sessionEnded(); return; }
       var d = r.d; if (d && d.riskToken) latestRiskToken = d.riskToken;
       // The organisation turned typing off in its console while this page was open: the server refuses the check.
       if (r.status === 409 && d && d.error === "keystroke_disabled") { keystrokeTurnedOff(); return; }
-      lastCheckedWindowCount = ksWindowCount(ksKeyCount(events));
+      // What the answer says of the carry: refused (old, altered, for another user, or from before a boundary), and the
+      // page goes on from its own typing; and the new token, which the next check, or the next page, goes on from.
+      var tc = d && d.typingCarry;
+      if (tc && tc.status === "refused") letKsCarryGo();
+      if (tc && typeof tc.token === "string" && ksCarryHead(tc.token) && carryOk && ksCarryAllowed() && !locked) { ksCarry = tc.token; ksCarryLast = sentAt; ksCarryPrev = false; }
+      lastCheckedWindowCount = ksWindowsNow(ksKeyCount(events));
       var ev = d.typingEvaluation || {};
       var wc = ev.windowCount || 0, pct = d.modelConfidence != null ? Math.round(d.modelConfidence * 100) : null;
       if (pct != null) lastKsPct = pct;   // survives into the next transient state
@@ -2419,6 +2541,7 @@
         r = await reqJson(EP.adaptiveRetrain, "POST", {});
       }
       if (!r.ok || (r.d && r.d.ok === false)) throw new Error((r.d && (r.d.message || r.d.error)) || t("Retrain failed"));
+      markKsBoundary();   // a retrain is a boundary for the typing carried between pages (ca-service refuses older carries)
       adaptPending = 0; adaptReady = false; retrainDismissed = false;
       var until = Date.parse(r.d.nextContributionAt);
       contribUntil = isFinite(until) ? until : Date.now() + ADAPT_GAP_H * 3600000;
@@ -2444,10 +2567,11 @@
   }
   function startKeystroke() {
     if (!window.continuumKeystrokes) return;
-    if (!ksTracker) ksTracker = window.continuumKeystrokes.createTracker(document.documentElement, { skip: fieldExcluded });
+    if (!ksTracker) { ksTracker = window.continuumKeystrokes.createTracker(document.documentElement, { skip: fieldExcluded }); ksMark = ksBoundaryNow(); }
     if (!ksInputHandler) { ksInputHandler = onKsInput; document.addEventListener("input", ksInputHandler, true); }
     if (!ksPasteHandler) { ksPasteHandler = onKsPaste; document.addEventListener("paste", ksPasteHandler, true); document.addEventListener("drop", ksPasteHandler, true); }
-    if (ksBuilding) setKb("mut", "building your model…"); else setKb("col", "type {n} characters to start", { vars: { n: KS_MIN_CHARS }, prog: 0 });
+    // the typing goes on from the last page of the tab, when it may (takeKsCarry sets the row then)
+    if (ksBuilding) setKb("mut", "building your model…"); else if (!takeKsCarry()) setKb("col", "type {n} characters to start", { vars: { n: KS_MIN_CHARS }, prog: 0 });
   }
   // Typing enrolment trains on the server's queue (about a minute; since 2026-10-06). Meanwhile the user
   // carries on and the typing row says so; a reload picks the state up again from the server
@@ -2468,6 +2592,7 @@
   function stopKeystroke() {
     if (ksInputHandler) { document.removeEventListener("input", ksInputHandler, true); ksInputHandler = null; }
     if (ksPasteHandler) { document.removeEventListener("paste", ksPasteHandler, true); document.removeEventListener("drop", ksPasteHandler, true); ksPasteHandler = null; }
+    dropKsCarry();   // typing switched off: nothing of it goes on to the next page (as the mouse's steps, setMouse)
     checkInFlight = false; ksMissedWindow = false; ksPastePending = false; lastCheckedWindowCount = 0;
     cleanRun = 0; hideLearn();
     setKb("mut", "off");
@@ -2599,17 +2724,26 @@
   // The page is left, or hidden (which may be the last it sees): what the next page of this tab starts from.
   function handOver() {
     try {
-      if (handOverBlocked) { sessionStorage.removeItem(SS_PANEL); sessionStorage.removeItem(SS_CARRY); return; }
-      if (panelEl) sessionStorage.setItem(SS_PANEL, JSON.stringify(panelSnapshot()));
+      if (handOverBlocked) { sessionStorage.removeItem(SS_PANEL); sessionStorage.removeItem(SS_CARRY); sessionStorage.removeItem(SS_KS_CARRY); return; }
+      var k = ksCarryOut();
+      if (panelEl) sessionStorage.setItem(SS_PANEL, JSON.stringify(panelSnapshot(!!k)));
       var c = carryOut();
       if (c) sessionStorage.setItem(SS_CARRY, JSON.stringify(c)); else sessionStorage.removeItem(SS_CARRY);
+      if (k) { sessionStorage.setItem(SS_KS_CARRY, JSON.stringify(k)); ksCarryGoesSoon(); } else sessionStorage.removeItem(SS_KS_CARRY);
     } catch (e) {}
   }
   // A page shown again from the back/forward cache was kept whole while the user was on other pages of the tab: it goes on
   // from the steps the page it comes back from left, which go on from its own; with none, it keeps its own buffer only if
   // nothing emptied the buffers meanwhile.
+  // Its typing goes on from its own typing and its own last token, as when the user switches back to a tab (the typing
+  // the other page left would hold this page's own again); after a typing boundary meanwhile it starts from nothing.
   function onPageShow(e) {
     if (!e || !e.persisted) return;
+    try { sessionStorage.removeItem(SS_KS_CARRY); } catch (x) {}
+    if (started && ksTracker && !ksCarryAllowed()) {
+      dropKsCarry(); ksBufferAnew(); contribEndIdx = 0; lastCheckedWindowCount = 0; ksMissedWindow = false; ksPastePending = false; cleanRun = 0;
+      if (ksOn && !locked && !signedOut) setKb("col", "type {n} characters to start", { vars: { n: KS_MIN_CHARS }, prog: 0 });
+    }
     var c = null; try { c = carryFrom(JSON.parse(sessionStorage.getItem(SS_CARRY) || "null")); sessionStorage.removeItem(SS_CARRY); } catch (x) {}
     if (!started || !mouseOn || !mouseTracker) return;
     var anew = function () { if (mouseUse && mouseUse.kind === "enrol") drawMouseUse(); else setMouseRow("col", "warming up…", { prog: 0 }); };
@@ -2778,6 +2912,7 @@
   // read again say so): as the mouse, the panel shows it as on a page loaded with it off, and nothing more is sent.
   function keystrokeTurnedOff() {
     cfg.keystroke = "off";
+    markKsBoundary();   // and no typing from before goes on to another page, should it be turned on again (2026-11-29)
     stopKeystroke(); ksOn = false; updateKsToggle(); applyPanel();
   }
   function startKeystrokeChannel() {
@@ -2827,8 +2962,8 @@
     stopMouse();
     abortUseSample();
     mouseUse = null; clearTimeout(useBuildT); mouseEnrolledCbs = []; if (museEl) museEl.style.display = "none";
-    if (ksTracker) ksTracker.reset(); contribEndIdx = 0; sampleProbe.forWindows = -1; sampleProbe.eligible = false;
-    markBoundary(); restartStream();   // another user: nothing of this one's movement goes on
+    markKsBoundary(); ksBufferAnew(); contribEndIdx = 0; sampleProbe.forWindows = -1; sampleProbe.eligible = false;
+    markBoundary(); restartStream();   // another user: nothing of this one's movement or typing goes on
     checkInFlight = false; locked = false; ready = false; lastKsPct = null; lastMousePct = null;
   }
 
@@ -3023,17 +3158,24 @@
   }
   function readHandOver() {
     var take = function (k) { var o = null; try { o = JSON.parse(sessionStorage.getItem(k) || "null"); sessionStorage.removeItem(k); } catch (e) {} return o; };
-    var p = take(SS_PANEL), c = take(SS_CARRY);
+    var p = take(SS_PANEL), c = take(SS_CARRY), k = take(SS_KS_CARRY);
     if (cameFromSignIn()) return;
     SNAP = snapshotFrom(p);
     if (SNAP) { lookHold = { lang: SNAP.lang, theme: SNAP.theme }; SNAP_DICT = SNAP.dict; }
     carryIn = carryFrom(c);
     if (carryIn && carryIn.epoch !== boundaryNow()) carryIn = null;
+    ksCarryIn = ksCarryFrom(k);
+    if (ksCarryIn && ksCarryIn.epoch !== ksBoundaryNow()) ksCarryIn = null;
   }
   readHandOver();
   window.addEventListener("pagehide", handOver);
   window.addEventListener("pageshow", onPageShow);
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") handOver(); });
+  // Hidden (which may be the last this page sees): what the next page starts from. Shown again: the typing's ciphertext
+  // leaves the tab's storage, which keeps it only for the moment of a navigation.
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") handOver();
+    else if (document.visibilityState === "visible") { try { sessionStorage.removeItem(SS_KS_CARRY); } catch (e) {} }
+  });
   // The panel at once, from the last page of the tab when there is one. It used to be built only once the SDK's scripts
   // had loaded (one more round trip, through the organisation's own server where it serves the SDK, as the demo app does
   // through its sign-in gate) and then faded in over half a second, so it was gone for a moment on every page. A page in
