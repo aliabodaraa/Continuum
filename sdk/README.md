@@ -26,7 +26,11 @@ sdk/
      with no reload: every answer carries the version of the settings it was made with
      (settingsVersion), and another version, the page coming back into view, or 10 s in view make
      the SDK read them again and apply what changed (a channel turned off stops and shows "off for
-     this site"; turned on, it starts as at a page load). The Arabic phrases are in js/guard-ar.js, loaded
+     this site"; turned on, it starts as at a page load). The pages of one tab work as one session
+     (2026-11-29): a page hands the next its panel as it looked (drawn at once, with no entrance) and
+     the mouse's last steps (|dx|,|dy| only, in sessionStorage, for the same user, within 15 s, at most
+     30 s old, never across a lock, an unlock, a top-up, a reset or a sign-out), so the mouse does not
+     warm up again on every page; typing hands over nothing of what was typed. The Arabic phrases are in js/guard-ar.js, loaded
      only when Arabic is used; the enrolment passages stay English (the typing model is trained on them). -->
 <script>
   // after your own login, hand the SDK a backend-signed identity token

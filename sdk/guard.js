@@ -58,6 +58,27 @@
   var LS_EXT = "continuumExternalId";
   var LS_POS = "continuumGuardPos";
   var LS_COLLAPSE = "continuumGuardCollapsed";
+  // ---- the pages of one tab as one session (2026-11-29) ----
+  // On a site of many pages every page loads the SDK anew. Until now the mouse started from nothing on each one ("warming
+  // up", then 60 windows, about 640 pointer steps, before its first check) and the panel was missing until the SDK's own
+  // scripts had loaded, then faded in (owner: the warming should be one and continuous between pages, and the panel should
+  // stay). A page now leaves two things for the next page of the same tab when it is left (handOver), in sessionStorage,
+  // which only this tab of this site reads and which goes when the tab is closed:
+  //  • SS_PANEL: how the panel looked (its words, colours and switches). The next page draws it at once, before its
+  //    scripts and its settings arrive (paintSnapshot); each row then follows that page's own state as before. It decides
+  //    nothing.
+  //  • SS_CARRY: the mouse's last steps, |dx| and |dy| of each, which every check sends already (no position, no
+  //    direction, no time, nothing typed), enough for the last MOUSE_MIN_WINDOWS windows. The next page goes on from them
+  //    (takeCarry), so its first check goes out once a window holds movement made on it.
+  // The steps are taken over only by the same signed-in user, on a page that starts within CARRY_NAV_MS of the last one
+  // being left and not from the sign-in page, while the movement in them is at most CARRY_IDLE_MS old (when the page
+  // starts, and again when its first check would carry them), and only if nothing emptied the buffers since they began: a
+  // lock, an unlock, a top-up opened, a reset, a model built, a channel turned off, a sign-out (markBoundary leaves a new
+  // mark in localStorage, so one in another tab of the site counts too). A page left while locked, while a pad is open or
+  // with the mouse off leaves no steps. Typing hands nothing over: its events hold the codes of the keys typed, the text
+  // in all but name, and they are not stored.
+  var SS_PANEL = "continuumGuardPanel", SS_CARRY = "continuumGuardCarry", LS_BOUNDARY = "continuumGuardBoundary";
+  var CARRY_NAV_MS = 15000, CARRY_IDLE_MS = 30000, CARRY_MAX_STEPS = 2000;
 
   // ---------- language and colours ----------
   // Chosen by the organisation (its console, or the operator's default): panelLanguage auto | en | ar and
@@ -76,13 +97,18 @@
   }
   function resolveTheme(pref) { return pref === "light" || pref === "dark" ? pref : darkMq && darkMq.matches ? "dark" : "light"; }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-  function phrase(s) { var d = LANG === "ar" ? window.continuumGuardAR : null; return d && typeof d[s] === "string" ? d[s] : s; }
+  // Until /js/guard-ar.js has loaded, the panel's own Arabic words come from the last page of this tab (SNAP_DICT), so a
+  // panel drawn at once is in Arabic from its first frame. lookHold: that page's language and colours, kept until this
+  // page has read the organisation's settings (applyConfig).
+  var SNAP = null, SNAP_DICT = null, lookHold = null;
+  function phrase(s) { var d = LANG === "ar" ? window.continuumGuardAR || SNAP_DICT : null; return d && typeof d[s] === "string" ? d[s] : s; }
   // t() is plain text (textContent), its {slots} filled as given; h() goes into innerHTML, its slots escaped
   // (the phrases themselves are this file's own, a few with <b>).
   function t(s, vars) { var out = phrase(s); return vars ? out.replace(/\{(\w+)\}/g, function (m, k) { return vars[k] == null ? "" : String(vars[k]); }) : out; }
   function h(s, vars) { var out = phrase(s); return vars ? out.replace(/\{(\w+)\}/g, function (m, k) { return vars[k] == null ? "" : esc(vars[k]); }) : out; }
   function loadLang() {
-    if (resolveLang(LANG_PREF) !== "ar" || window.continuumGuardAR) return Promise.resolve();
+    var want = resolveLang(LANG_PREF) === "ar" || (!!lookHold && lookHold.lang === "ar");
+    if (!want || window.continuumGuardAR) return Promise.resolve();
     return loadScript(url("/js/guard-ar.js")).catch(function () {});   // without it the panel stays English
   }
   // A short animation (Web Animations API), skipped when the device asks for less motion.
@@ -236,6 +262,8 @@
     ".panel{width:276px;background:var(--glass);-webkit-backdrop-filter:blur(16px) saturate(1.5);backdrop-filter:blur(16px) saturate(1.5);border:1px solid var(--line2);border-radius:20px;box-shadow:var(--shadow);overflow:hidden;animation:cg-in .55s cubic-bezier(.2,.9,.25,1.1) both;transition:width .4s cubic-bezier(.2,.8,.2,1),box-shadow .3s}",
     ".panel:hover{box-shadow:var(--shadow),0 0 0 4px var(--accw)}",
     ".panel.collapsed{width:216px}",
+    // drawn from the last page of the tab (paintSnapshot): it is already there, so it does not come in again
+    ".panel.still{animation:none}",
     ".hd{display:flex;align-items:center;gap:10px;padding:11px;cursor:grab;user-select:none}.hd:active{cursor:grabbing}",
     ".logo{position:relative;width:34px;height:34px;flex:none;border-radius:11px;display:grid;place-items:center;background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:0 8px 18px -8px var(--acc)}",
     ".logo svg,.b2 svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}",
@@ -407,7 +435,9 @@
     "@media (prefers-reduced-motion:reduce){.cg *,.cg *::before,.cg *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}",
   ].join("");
 
-  function buildUI() {
+  // The panel, built when the script runs (2026-11-29; it used to wait for the SDK's scripts, see the end of this file),
+  // and the windows (buildWindows), built in init once the scripts and the Arabic words are there, as before.
+  function buildPanel() {
     var host = el("div"); host.id = "continuum-guard-host";
     // The HOST is the fixed anchor (bottom-right); the panel inside is normal-flow.
     // This way the panel's position never depends on its own `fixed` resolving
@@ -425,7 +455,7 @@
     rootEl = el("div", "cg"); shadow.appendChild(rootEl);
     applyLook();
 
-    var panel = el("div", "panel"); panelEl = panel;
+    var panel = el("div", "panel" + (SNAP ? " still" : "")); panelEl = panel;
     panel.setAttribute("role", "region"); panel.setAttribute("aria-label", "Continuum");
     var hd = el("div", "hd");
     logoEl = el("span", "logo"); logoEl.innerHTML = svg("logo") + '<span class="rp"></span>';
@@ -444,6 +474,7 @@
     pin.appendChild(rows); pbody.appendChild(pin); panel.appendChild(pbody); rootEl.appendChild(panel);
     setKb("mut", "idle"); setMouseRow("mut", "off");
     applyPanel();
+    if (SNAP) paintSnapshot(SNAP);   // the last page's panel over the defaults, in the same frame
 
     // ---- collapse / expand (persisted) ----
     var collapsed = false; try { collapsed = localStorage.getItem(LS_COLLAPSE) === "1"; } catch (e) {}
@@ -486,7 +517,9 @@
       if (!dragging) return; dragging = false;
       try { var r = host.getBoundingClientRect(); localStorage.setItem(LS_POS, JSON.stringify({ left: Math.round(r.left), top: Math.round(r.top) })); } catch (e) {}
     });
+  }
 
+  function buildWindows() {
     // ---- the passkey step-up ----
     modalEl = el("div", "ov");
     modalEl.innerHTML = '<div class="card center" role="dialog" aria-modal="true"><button class="wizx" type="button">' + svg("x") + "</button>"
@@ -558,25 +591,72 @@
   }
 
   function applyLook() {
-    LANG = resolveLang(LANG_PREF); THEME = resolveTheme(THEME_PREF);
+    LANG = lookHold ? lookHold.lang : resolveLang(LANG_PREF); THEME = lookHold ? lookHold.theme : resolveTheme(THEME_PREF);
     if (!rootEl) return;
     rootEl.setAttribute("lang", LANG); rootEl.setAttribute("dir", LANG === "ar" ? "rtl" : "ltr"); rootEl.setAttribute("data-theme", THEME);
   }
   // The language or the colours changed (the organisation's settings arrived, or the device changed mode): load the
   // Arabic when needed, then redraw the panel's own words. A window already open keeps its words until it redraws.
-  function relook() {
-    return loadLang().then(function () {
-      applyLook();
-      if (!rootEl) return;
-      var each = function (sel, f) { var n = rootEl.querySelectorAll(sel); for (var i = 0; i < n.length; i++) f(n[i]); };
-      each("[data-t]", function (n) { n.textContent = t(n.getAttribute("data-t")); });
-      each("[data-tt]", function (n) { n.title = t(n.getAttribute("data-tt")); });
-      each("[data-ta]", function (n) { n.setAttribute("aria-label", t(n.getAttribute("data-ta"))); });
-      if (KS && KS.state) drawRow(KS);
-      if (MS && MS.state) drawRow(MS);
-      drawMouseUse();
-      updateSummary();
-    });
+  function relook() { return loadLang().then(redraw); }
+  function redraw() {
+    applyLook();
+    if (!rootEl) return;
+    var each = function (sel, f) { var n = rootEl.querySelectorAll(sel); for (var i = 0; i < n.length; i++) f(n[i]); };
+    each("[data-t]", function (n) { n.textContent = t(n.getAttribute("data-t")); });
+    each("[data-tt]", function (n) { n.title = t(n.getAttribute("data-tt")); });
+    each("[data-ta]", function (n) { n.setAttribute("aria-label", t(n.getAttribute("data-ta"))); });
+    if (KS && KS.state) drawRow(KS);
+    if (MS && MS.state) drawRow(MS);
+    drawMouseUse();
+    updateSummary();
+  }
+
+  // ---- the panel handed from one page of the tab to the next (SS_PANEL, 2026-11-29) ----
+  // What the panel shows, as paintSnapshot draws it on the next page: the two rows (their state, as setRow keeps it), the
+  // summary, the switches and which controls are shown, the language and colours, and, in Arabic, the panel's own words.
+  // Typing starts again on every page (its events are not handed over), so its row is written as it will be there.
+  var PANEL_WORDS = ["Typing", "Mouse", "keystroke:", "mouse:", "Add typing samples", "Add mouse samples", "Typing protection", "Mouse protection",
+    "Collapse", "Expand", "type {n} characters to start"];
+  function panelSnapshot() {
+    var row = function (ch) { var st = ch && ch.state; return st ? { cls: st.cls, text: st.text, vars: st.o.vars || null, pct: st.o.pct != null ? st.o.pct : null, prog: st.prog } : null; };
+    var shown = function (n) { return !!n && n.style.display !== "none"; }, on = function (n) { return !!n && n.classList.contains("on"); };
+    var s = { v: 1, at: Date.now(), lang: LANG, theme: THEME, hide: panelEl.style.display === "none", ks: row(KS), ms: row(MS),
+      sum: { cls: String(sumDotEl.className).replace(/^sdot\s*/, "") || "mut", key: sumEl.getAttribute("data-t") || "" },
+      ksOn: on(ksToggleEl), msOn: on(toggleEl), ksAdd: shown(ksAddEl), ksSwitch: shown(ksToggleEl), msAdd: shown(msAddEl), msSwitch: shown(toggleEl) };
+    if (started && ksOn && !ksBuilding && !locked && !signedOut && cfg.keystroke !== "off" && s.ks && s.ks.cls !== "mut") s.ks = { cls: "col", text: "type {n} characters to start", vars: { n: KS_MIN_CHARS }, pct: null, prog: 0 };
+    var d = LANG === "ar" ? window.continuumGuardAR : null;
+    if (d) {
+      s.dict = {};
+      PANEL_WORDS.concat([s.sum.key, s.ks && s.ks.text, s.ms && s.ms.text]).forEach(function (k) { if (k && typeof d[k] === "string") s.dict[k] = d[k]; });
+    }
+    return s;
+  }
+  // The last page's panel, read when the script starts (readHandOver), drawn at once and without its entrance. A row's
+  // words go into the page as markup (drawRow), so a stored one is taken only if it has none.
+  function snapshotFrom(o) {
+    var plain = function (x) { return typeof x === "string" && !/[<>]/.test(x); };
+    var rowOk = function (r) { return !r || (plain(r.text) && plain(r.cls) && (r.vars == null || typeof r.vars === "object")); };
+    if (!o || o.v !== 1 || !recent(o.at, CARRY_NAV_MS) || !rowOk(o.ks) || !rowOk(o.ms)) return null;
+    if (o.lang !== "en" && o.lang !== "ar") return null;
+    if (o.theme !== "light" && o.theme !== "dark") return null;
+    var dict = null;
+    if (o.dict && typeof o.dict === "object") { dict = {}; for (var k in o.dict) if (Object.prototype.hasOwnProperty.call(o.dict, k) && plain(o.dict[k])) dict[k] = o.dict[k]; }
+    o.dict = dict;
+    return o;
+  }
+  function paintSnapshot(s) {
+    var row = function (ch, r) {
+      if (!r) return;
+      ch.state = { cls: r.cls, text: r.text, o: { vars: r.vars || null, pct: r.pct != null && isFinite(r.pct) ? Number(r.pct) : null }, prog: Math.max(0, Math.min(1, Number(r.prog) || 0)) };
+      drawRow(ch);
+    };
+    row(KS, s.ks); row(MS, s.ms);
+    var sw = function (tg, on) { if (tg) { tg.className = "tgl" + (on ? " on" : ""); tg.textContent = on ? "on" : "off"; tg.setAttribute("aria-checked", String(!!on)); } };
+    sw(ksToggleEl, s.ksOn); sw(toggleEl, s.msOn);
+    var show = function (n, v) { if (n) n.style.display = v ? "" : "none"; };
+    show(ksAddEl, s.ksAdd); show(ksToggleEl, s.ksSwitch); show(msAddEl, s.msAdd); show(toggleEl, s.msSwitch);
+    panelEl.style.display = s.hide ? "none" : "";
+    if (s.sum && typeof s.sum.key === "string" && s.sum.key) { sumDotEl.className = "sdot " + String(s.sum.cls || "mut"); sumEl.setAttribute("data-t", s.sum.key); sumEl.textContent = t(s.sum.key); }
   }
   if (darkMq) {
     var onScheme = function () { if (THEME_PREF === "auto") applyLook(); };
@@ -664,7 +744,9 @@
   // Show the single passkey step-up modal, with the REASON (which modality flagged it).
   // verdict: the check's answer, when there is one (a paste lock says so instead of blaming the rhythm).
   function showModal(modality, verdict) {
-    // A lock: no movement from here on is the user's until the passkey says so.
+    // A lock: no movement from here on is the user's until the passkey says so. Nor is any from before it handed to the
+    // next page (markBoundary): what the buffers hold may be the person the lock is about.
+    markBoundary();
     abortUseSample();
     if (museEl) museEl.style.display = "none";   // the server drops what was collected around a lock (drawMouseUse)
     // The adaptive prompt sits above every window of the panel, and its sample would be refused while locked (2026-11-25).
@@ -688,6 +770,7 @@
   function sessionEnded() {
     if (signedOut) return;
     signedOut = true;
+    markBoundary(); handOverBlocked = true;   // the next page (after the sign-in) starts from nothing
     stopMouse(); abortUseSample();
     setKb("bad", "signed out — sign in again");
     if (mouseOn) setMouseRow("bad", "signed out — sign in again");
@@ -808,7 +891,7 @@
     if (on) { topUpWas[kind] = true; return true; }
     if (topUpWas[kind]) {
       topUpWas[kind] = false;
-      if (kind === "mouse") { if (mouseTracker) mouseTracker.reset(); lastMouseEvents = 0; }
+      if (kind === "mouse") { dropCarry(); restartStream(); }
       else { if (ksTracker) ksTracker.reset(); contribEndIdx = 0; lastCheckedWindowCount = 0; ksMissedWindow = false; ksPastePending = false; }
     }
     return false;
@@ -838,7 +921,8 @@
       if (ksTracker) ksTracker.reset();
       contribEndIdx = 0;
       lastCheckedWindowCount = 0; checkInFlight = false; ksMissedWindow = false; ksPastePending = false;
-      if (mouseTracker) mouseTracker.reset(); lastMouseEvents = 0;
+      // The unlock is a boundary for every page of the site: no step from before it is taken over by the next page either.
+      markBoundary(); restartStream();
       lastKsPct = null; lastMousePct = null;   // the verdict that caused the lock is over: no stale score beside the next "analyzing"
       locked = false; onProbation = true; hideModal(); setKb("ok", "verified ✓"); if (mouseOn) setMouseRow("ok", "watching");
       // The lock dropped the samples of ordinary use collected so far (the server): the collection starts again.
@@ -1004,7 +1088,7 @@
     useReadyLater = false;
     if (obState) obState.mousePhase = mouseUse.ready ? "confirm" : "use";
     // The page's own recorder holds the pad's movement: the samples of ordinary use start after it.
-    if (mouseTracker) { mouseTracker.reset(); lastMouseEvents = 0; }
+    dropCarry(); restartStream();
     if (started && cfg.mouse !== "off" && !mouseOn) setMouse(true);   // the checks carry the windows the server collects
     drawMouseUse();
   }
@@ -1032,7 +1116,7 @@
     mouseUse = useFrom(grant.topUp, "topup", false);
     useCardHidden = false; useReadyLater = false;
     try { sessionStorage.removeItem(SS_USE_HIDE); } catch (e) {}
-    if (mouseTracker) { mouseTracker.reset(); lastMouseEvents = 0; }
+    markBoundary(); restartStream();   // the other pages of the site (any tab) take over no step from before this passkey
     if (started && cfg.mouse !== "off" && !mouseOn) setMouse(true);
     drawMouseUse();
     // For a page that works beside another client of the same user (the gateway's page and the browser extension):
@@ -1080,7 +1164,7 @@
         mouseUse = null; useCardHidden = false; useReadyLater = false;
         try { sessionStorage.removeItem(SS_USE_HIDE); } catch (e2) {}
         if (obState) { obState.mouse = true; obState.mousePhase = "enrolled"; }
-        if (mouseTracker) { mouseTracker.reset(); lastMouseEvents = 0; }   // the movement the model was built from is not judged by it
+        markBoundary(); restartStream();   // the movement the model was built from is not judged by it
         drawMouseUse();
         if (mouseOn) setMouseRow("ok", "watching");
         var cbs = mouseEnrolledCbs; mouseEnrolledCbs = [];
@@ -1098,6 +1182,7 @@
   }
   // A reset deleted the profile, its samples and whatever was being collected.
   function mouseWasReset() {
+    markBoundary();
     mouseUse = null; clearTimeout(useBuildT); useReadyLater = false;
     if (obState) { obState.mouse = false; obState.mousePhase = "pad"; }
     try { stopMouse(); } catch (e) {}
@@ -1189,6 +1274,7 @@
   // Sign the user out (the × on mandatory popups). Same-origin so the app's session
   // cookie is cleared; a consumer overrides the endpoints via data-logout-url/login-url.
   function doLogout() {
+    markBoundary(); handOverBlocked = true;   // nothing of this session goes to the next page
     var toSignIn = function () { location.href = cfg.loginUrl; };
     if (!cfg.logoutUrl) { toSignIn(); return; }
     try { fetch(cfg.logoutUrl, { method: "POST", credentials: "include" }).finally(toSignIn); }
@@ -1848,7 +1934,10 @@
   // status routes (same identity the SDK monitors on, via req.caUid).
   async function fetchOnboardingDemo() {
     var ob = { passkey: false, keystroke: false, mouse: false };
-    try { var me = await req("/api/auth/me").then(function (r) { return r.ok ? r.json() : {}; }); ob.passkey = !!me.passkeysRegistered && !me.passkeySetupRequired; ob.locked = ob.passkey && !!me.continuousAuthLocked; } catch (e) {}
+    try {
+      var me = await req("/api/auth/me").then(function (r) { return r.ok ? r.json() : {}; }); ob.passkey = !!me.passkeysRegistered && !me.passkeySetupRequired; ob.locked = ob.passkey && !!me.continuousAuthLocked;
+      whoId = me && me.userId != null ? String(me.userId) : null;   // whose mouse steps this page may take over (takeCarry)
+    } catch (e) {}
     try { var ts = await reqJson(EP.ksStatus); ob.keystroke = !!(ts.d && ts.d.trained); ob.keystrokeTraining = !!(ts.d && ts.d.training); } catch (e) {}
     try {
       var ms = await reqJson(EP.mouseStatus); ob.mouse = !!(ms.d && ms.d.enrolled);
@@ -1858,6 +1947,7 @@
   }
 
   async function runOnboarding(ob) {
+    dropCarry();   // a page that enrols starts its mouse buffer from nothing (the pad's movement is the samples')
     if (!ob.passkey) { await wizPasskey(); ob.passkey = true; }
     // Lazy strategy: only the passkey (step-up anchor) is enrolled up-front; each
     // modality enrolls the moment its toggle is enabled. A keystroke-only
@@ -2416,15 +2506,127 @@
   }
 
   var mouseTracker = null, mouseOn = false, mouseTimer = null, lastMouseEvents = 0;
+  // The mouse buffer across the pages of a tab (2026-11-29, see SS_CARRY at the top). mouseCarry: the steps the last page
+  // handed over, which this page's own steps follow; carryWins: the windows they make by themselves; carryFresh: false
+  // until a window holds movement made on this page; carryLast: when the movement in them ended. streamEpoch: the boundary
+  // mark (markBoundary) in force when the steps of this buffer began (at its last restart, on this page or on the one that
+  // began it); ownEpoch: the one in force when this page's own steps began (the tracker's last reset). carryIn: what the
+  // last page left, until this page's buffer starts. whoId: the signed-in user in demo mode (gateway mode has userId).
+  var mouseCarry = null, carryWins = 0, carryFresh = true, carryLast = 0, carryIn = null, whoId = null, handOverBlocked = false;
+  var streamEpoch = boundaryNow(), ownEpoch = streamEpoch;
+  // The buffer starts again from nothing: the tracker's events and the steps taken over from the last page.
+  function restartStream() {
+    if (mouseTracker) mouseTracker.reset();
+    lastMouseEvents = 0; mouseCarry = null; carryWins = 0; carryFresh = true; carryLast = 0; streamEpoch = ownEpoch = boundaryNow();
+  }
+  // The steps taken over are let go: the buffer is this page's own steps from here.
+  function letCarryGo() { mouseCarry = null; carryWins = 0; carryFresh = true; streamEpoch = ownEpoch; }
+  // Nothing of this buffer goes to the next page, and nothing the last page left is taken.
+  function dropCarry() { carryIn = null; letCarryGo(); try { sessionStorage.removeItem(SS_CARRY); } catch (e) {} }
+  // A lock (seen or lifted), a top-up opened, a reset, a model built, a channel turned off, a sign-out or another user: no
+  // step from before it may be checked after it, on this page or on any other page of the site, in any tab. A new mark is
+  // left where they all read it (localStorage), and steps that began under an earlier one are never taken over
+  // (takeCarry). A mark, not a time, so a clock set back cannot make old steps look newer than the boundary.
+  function markBoundary() {
+    dropCarry();
+    try { localStorage.setItem(LS_BOUNDARY, Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10)); } catch (e) {}
+  }
+  function boundaryNow() { var m = ""; try { m = localStorage.getItem(LS_BOUNDARY) || ""; } catch (e) {} return m; }
+  function signedInId() { var w = MODE === "gateway" ? userId : whoId; return w == null || w === "" ? null : String(w); }
+  // A time at most `max` ms ago (and not ahead of the clock: one set back would make anything look recent).
+  function recent(t, max) { var d = Date.now() - Number(t); return d >= -5000 && d <= max; }
+  // This page's buffer as steps: the ones taken over from the last page, then this page's own.
+  function mouseSteps() {
+    var own = mouseTracker ? window.mouseFeatures.eventsToSteps(mouseTracker.getEvents()) : [];
+    return mouseCarry ? mouseCarry.concat(own) : own;
+  }
+  // What the last page left, as read when the script starts: well formed, recent, of the representation this SDK uses.
+  function carryFrom(o) {
+    if (!o || o.v !== 1 || !recent(o.at, CARRY_NAV_MS) || !Array.isArray(o.steps) || !o.steps.length || o.steps.length > CARRY_MAX_STEPS) return null;
+    if (typeof o.uid !== "string" || typeof o.epoch !== "string" || !isFinite(o.last)) return null;
+    for (var i = 0; i < o.steps.length; i++) {
+      var s = o.steps[i];
+      if (!Array.isArray(s) || s.length !== 2 || !(s[0] >= 0) || !(s[1] >= 0) || !isFinite(s[0]) || !isFinite(s[1])) return null;
+    }
+    return o;
+  }
+  // Windows begin every WINDOW_STRIDE steps from the first step of the buffer. The steps handed over start at the first
+  // step of one of them, so the next page cuts exactly the windows this one did (the server collects each window of
+  // ordinary use once, by its content, and judges the same windows the same): the last MOUSE_MIN_WINDOWS windows that
+  // were kept, and the steps after them. With no window yet, the steps the next window will start with.
+  function carryStart(steps) {
+    var F = window.mouseFeatures, size = F.WINDOW_SIZE || 50, stride = F.WINDOW_STRIDE || 10, n = steps.length, kept = [];
+    var from = Math.ceil(Math.max(0, n - CARRY_MAX_STEPS) / stride) * stride;
+    for (var s = from; s + size <= n; s += stride) if (F.stepsToWindows(steps.slice(s, s + size)).length) kept.push(s);
+    if (kept.length) return kept[Math.max(0, kept.length - MOUSE_MIN_WINDOWS)];
+    return Math.ceil(Math.max(from, n - size + 1) / stride) * stride;
+  }
+  // What this page leaves for the next page of the tab (SS_CARRY), or null. Nothing while locked or signed out, with the
+  // mouse off or not checked, or while a pad is open (its movement is the samples', never judged).
+  function carryOut() {
+    if (!started) return carryIn;   // left before its guard started: what it was given, as it was
+    var who = signedInId();
+    if (!mouseOn || !mouseTimer || !mouseTracker || !window.mouseFeatures || locked || signedOut || cfg.mouse === "off" || who == null) return null;
+    if (endSampleFlow || topUpWas.mouse || (wizEl && wizEl.querySelector("#cpad"))) return null;
+    var steps = mouseSteps();
+    if (!steps.length) return null;
+    var evs = mouseTracker.getEvents(), origin = performance.timeOrigin || Date.now() - performance.now();
+    var last = evs.length ? Math.round(origin + evs[evs.length - 1].t) : carryLast;
+    return { v: 1, uid: who, fv: window.mouseFeatures.FEATURE_VERSION || "", at: Date.now(), epoch: streamEpoch, last: last, pct: lastMousePct,
+      steps: steps.slice(carryStart(steps)) };
+  }
+  // The steps the last page left, taken when this page's buffer starts (startMouseChannel): only for the same user, with
+  // no boundary since they began, while the movement in them is recent. The panel then shows the buffer as it is, and the
+  // first check waits for a window of this page's own movement (mouseTick).
+  function carryOk(c) {
+    return !!c && !!window.mouseFeatures && c.uid === signedInId() && c.fv === (window.mouseFeatures.FEATURE_VERSION || "")
+      && recent(c.last, CARRY_IDLE_MS) && c.epoch === boundaryNow();
+  }
+  // Returns whether it took them.
+  function takeCarry() {
+    var c = carryIn; carryIn = null;
+    if (!mouseOn || !mouseTracker || !carryOk(c)) return false;
+    mouseCarry = c.steps; carryWins = window.mouseFeatures.stepsToWindows(c.steps).length; carryFresh = false; carryLast = c.last; streamEpoch = c.epoch;
+    if (lastMousePct == null && c.pct != null && isFinite(c.pct)) lastMousePct = Number(c.pct);
+    if (mouseUse && mouseUse.kind === "enrol") { drawMouseUse(); return true; }   // no model yet: the row says how far the collection is
+    if (carryWins < MOUSE_MIN_WINDOWS) { setMouseRow("col", "warming {n}/{m}", { vars: { n: carryWins, m: MOUSE_MIN_WINDOWS }, pct: lastMousePct, prog: carryWins / MOUSE_MIN_WINDOWS }); return true; }
+    // a full buffer: the last page's verdict stands until this page's first check
+    var r = SNAP && SNAP.ms;
+    if (r && (r.cls === "ok" || r.cls === "warn")) setMouseRow(r.cls, r.text, { vars: r.vars || null, pct: r.pct != null ? Number(r.pct) : null, prog: Number(r.prog) || 0 });
+    else setMouseRow("ok", "watching", { pct: lastMousePct });
+    return true;
+  }
+  // The page is left, or hidden (which may be the last it sees): what the next page of this tab starts from.
+  function handOver() {
+    try {
+      if (handOverBlocked) { sessionStorage.removeItem(SS_PANEL); sessionStorage.removeItem(SS_CARRY); return; }
+      if (panelEl) sessionStorage.setItem(SS_PANEL, JSON.stringify(panelSnapshot()));
+      var c = carryOut();
+      if (c) sessionStorage.setItem(SS_CARRY, JSON.stringify(c)); else sessionStorage.removeItem(SS_CARRY);
+    } catch (e) {}
+  }
+  // A page shown again from the back/forward cache was kept whole while the user was on other pages of the tab: it goes on
+  // from the steps the page it comes back from left, which go on from its own; with none, it keeps its own buffer only if
+  // nothing emptied the buffers meanwhile.
+  function onPageShow(e) {
+    if (!e || !e.persisted) return;
+    var c = null; try { c = carryFrom(JSON.parse(sessionStorage.getItem(SS_CARRY) || "null")); sessionStorage.removeItem(SS_CARRY); } catch (x) {}
+    if (!started || !mouseOn || !mouseTracker) return;
+    var anew = function () { if (mouseUse && mouseUse.kind === "enrol") drawMouseUse(); else setMouseRow("col", "warming up…", { prog: 0 }); };
+    if (c && c.uid === signedInId() && c.epoch === boundaryNow()) { restartStream(); carryIn = c; if (!takeCarry()) anew(); }
+    else if (streamEpoch !== boundaryNow()) { restartStream(); anew(); }
+  }
   function updateToggle() { if (toggleEl) { toggleEl.className = "tgl" + (mouseOn ? " on" : ""); toggleEl.textContent = mouseOn ? "on" : "off"; toggleEl.setAttribute("aria-checked", String(mouseOn)); } }
-  function setMouse(on) { mouseOn = !!on; try { localStorage.setItem(LS_MOUSE, mouseOn ? "1" : "0"); } catch (e) {} if (mouseOn) { startMouse(); setMouseRow("col", "warming up…", { prog: 0 }); } else { stopMouse(); abortUseSample(); setMouseRow("mut", "off"); } updateToggle(); drawMouseUse(); }
-  function startMouse() { stopMouse(); if (mouseTracker) mouseTracker.reset(); lastMouseEvents = 0; mouseTimer = setInterval(mouseTick, MOUSE_CHECK_MS); }
+  // quiet: the buffer goes on from the last page (takeCarry sets the row next), so the row does not say "warming up".
+  function setMouse(on, quiet) { mouseOn = !!on; try { localStorage.setItem(LS_MOUSE, mouseOn ? "1" : "0"); } catch (e) {} if (mouseOn) { startMouse(); if (!quiet) setMouseRow("col", "warming up…", { prog: 0 }); } else { stopMouse(); abortUseSample(); dropCarry(); setMouseRow("mut", "off"); } updateToggle(); drawMouseUse(); }
+  function startMouse() { stopMouse(); restartStream(); mouseTimer = setInterval(mouseTick, MOUSE_CHECK_MS); }
   // The organisation turned the mouse off in its console while this page was open, so the server refuses its checks and
   // samples (mouse_disabled). From here the panel shows the mouse as on a page loaded with it off ("off for this site",
   // no switch, no "+", no card) and sends nothing more; before, the row went on looking as if the mouse were watched
   // (owner, 2026-11-29). The user's own choice on the switch is kept for later; a reload reads the settings again.
   function mouseTurnedOff() {
     cfg.mouse = "off";
+    markBoundary();
     stopMouse(); mouseOn = false; abortUseSample();
     mouseUse = null; clearTimeout(useBuildT); if (museEl) museEl.style.display = "none";
     updateToggle(); applyPanel();
@@ -2434,12 +2636,20 @@
     if (locked || signedOut || !mouseTracker) return;
     if (topUpPause("mouse")) return;
     var count = mouseTracker.eventCount(); if (count <= lastMouseEvents) return; lastMouseEvents = count;
-    var windows; try { windows = window.mouseFeatures.stepsToWindows(window.mouseFeatures.eventsToSteps(mouseTracker.getEvents())); } catch (e) { return; }
+    var windows; try { windows = window.mouseFeatures.stepsToWindows(mouseSteps()); } catch (e) { return; }
+    // Steps taken over from the last page (takeCarry) are checked only together with movement made on this page, and
+    // only while they are recent: the first check here waits for a window of this page's own movement (about ten steps),
+    // and if by then the movement handed over is older than CARRY_IDLE_MS, the page goes on from its own steps alone.
+    if (!carryFresh && windows && windows.length > carryWins) {
+      if (recent(carryLast, CARRY_IDLE_MS)) carryFresh = true;
+      else { letCarryGo(); try { windows = window.mouseFeatures.stepsToWindows(mouseSteps()); } catch (e) { return; } }
+    }
     if (!windows || windows.length < MOUSE_MIN_WINDOWS) {
       var wn = windows ? windows.length : 0;
       if (mouseUse && mouseUse.kind === "enrol") { drawMouseUse(); return; }   // no model yet: the row says how far the collection is
       setMouseRow("col", "warming {n}/{m}", { vars: { n: wn, m: MOUSE_MIN_WINDOWS }, pct: lastMousePct, prog: wn / MOUSE_MIN_WINDOWS }); return;
     }
+    if (!carryFresh) return;   // the last page's windows alone: never sent again as a check of this page
     pulse();
     try {
       // Send at least MOUSE_MIN_WINDOWS: the server's sustained vote needs a full buffer, and
@@ -2511,6 +2721,7 @@
       LANG_PREF = ["auto", "en", "ar"].indexOf(c.panelLanguage) >= 0 && wins("panelLanguage") ? c.panelLanguage : PAGE.lang;
       THEME_PREF = ["auto", "light", "dark"].indexOf(c.panelTheme) >= 0 && wins("panelTheme") ? c.panelTheme : PAGE.theme;
       if (c.settingsVersion) cfgVersion = String(c.settingsVersion);
+      lookHold = null;   // the last page's look (paintSnapshot) gives way to the settings just read
       applyPanel();
       await relook();
     }
@@ -2602,8 +2813,11 @@
         setMouse(false); setMouseRow("mut", "off — enable to enroll");
       } else {
         var want; if (cfg.mouse === "on") want = true; else { var s = null; try { s = localStorage.getItem(LS_MOUSE); } catch (e) {} want = s === null ? true : s === "1"; }
-        setMouse(want);
+        var quiet = want && carryOk(carryIn);
+        setMouse(want, quiet);
       }
+      // the buffer goes on from the last page of the tab, when it may (2026-11-29)
+      if (!takeCarry() && quiet && mouseOn) setMouseRow("col", "warming up…", { prog: 0 });
     }
   }
 
@@ -2613,7 +2827,8 @@
     stopMouse();
     abortUseSample();
     mouseUse = null; clearTimeout(useBuildT); mouseEnrolledCbs = []; if (museEl) museEl.style.display = "none";
-    if (ksTracker) ksTracker.reset(); contribEndIdx = 0; sampleProbe.forWindows = -1; sampleProbe.eligible = false; if (mouseTracker) mouseTracker.reset();
+    if (ksTracker) ksTracker.reset(); contribEndIdx = 0; sampleProbe.forWindows = -1; sampleProbe.eligible = false;
+    markBoundary(); restartStream();   // another user: nothing of this one's movement goes on
     checkInFlight = false; locked = false; ready = false; lastKsPct = null; lastMousePct = null;
   }
 
@@ -2649,6 +2864,7 @@
   // Remove the panel and show a visible warning popup so the integrator sees the
   // problem instead of the guard silently doing nothing.
   function guardBlocked(message) {
+    handOverBlocked = true;   // a guard that does not run hands nothing to the next page
     try { var host = document.getElementById("continuum-guard-host"); if (host) host.remove(); } catch (e) {}
     console.error("[continuum] guard not started — " + message);
     try {
@@ -2691,7 +2907,7 @@
         return guardBlocked(t("Invalid site key “{key}” — it isn't registered on this gateway.", { key: cfg.siteKey }));
       if (reason === "origin_not_allowed")
         return guardBlocked(t("This site key is already in use for another domain — it is not authorized for {origin}.", { origin: location.origin }));
-      console.warn("[continuum] bootstrap failed:", reason); setKb("bad", "offline"); return;
+      console.warn("[continuum] bootstrap failed:", reason); setKb("bad", "offline"); updateKsToggle(); updateToggle(); return;
     }
     startGuard();
   }
@@ -2765,8 +2981,10 @@
         if (mouseUse) renderMouseLearning(); else reinforceMouse();   // the server is asked where things stand
       },
     };
-    // Show the fixed "Continuum GUARD" panel on every page the SDK is on (bottom-right).
-    buildUI();
+    // Show the fixed "Continuum GUARD" panel on every page the SDK is on (bottom-right). It is usually there already
+    // (drawn when the script ran, below): its words again, now that the Arabic has loaded where it is needed.
+    if (!panelEl) buildPanel(); else redraw();
+    buildWindows();
     await loadConfig();
     if (MODE === "gateway") {
       // Zero-frontend-code identity: fetch the signed identity from the app's own
@@ -2778,7 +2996,7 @@
           if (t && t.token) identityToken = t.token;
         } catch (e) {}
       }
-      if (cfg.defer && !identityToken) { setKb("mut", "waiting for sign-in"); setMouseRow("mut", "waiting for sign-in"); return; }
+      if (cfg.defer && !identityToken) { setKb("mut", "waiting for sign-in"); setMouseRow("mut", "waiting for sign-in"); updateKsToggle(); updateToggle(); return; }
       await gatewayFlow(); return;
     }
     // Demo mode (same-origin): run the SAME onboarding popup as gateway mode when the
@@ -2793,6 +3011,39 @@
       if (needOnboarding(ob)) await runOnboarding(ob);
     } catch (e) { console.warn("[continuum] onboarding:", e.message); }
     startGuard();
+  }
+
+  // ---- what the last page of this tab left (2026-11-29, see SS_PANEL and SS_CARRY at the top) ----
+  // Read once, when the script runs, and taken out of the tab's storage at once: the next page gets only what this one
+  // hands over when it is left (handOver; a page left before its guard started passes on what it was given). Nothing is
+  // taken on a page reached from the sign-in page: a sign-out and a sign-in in between end the session they belong to.
+  function cameFromSignIn() {
+    if (!cfg.loginUrl || !document.referrer) return false;
+    try { var a = new URL(document.referrer), b = new URL(cfg.loginUrl, location.href); return a.origin === b.origin && a.pathname === b.pathname; } catch (e) { return false; }
+  }
+  function readHandOver() {
+    var take = function (k) { var o = null; try { o = JSON.parse(sessionStorage.getItem(k) || "null"); sessionStorage.removeItem(k); } catch (e) {} return o; };
+    var p = take(SS_PANEL), c = take(SS_CARRY);
+    if (cameFromSignIn()) return;
+    SNAP = snapshotFrom(p);
+    if (SNAP) { lookHold = { lang: SNAP.lang, theme: SNAP.theme }; SNAP_DICT = SNAP.dict; }
+    carryIn = carryFrom(c);
+    if (carryIn && carryIn.epoch !== boundaryNow()) carryIn = null;
+  }
+  readHandOver();
+  window.addEventListener("pagehide", handOver);
+  window.addEventListener("pageshow", onPageShow);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") handOver(); });
+  // The panel at once, from the last page of the tab when there is one. It used to be built only once the SDK's scripts
+  // had loaded (one more round trip, through the organisation's own server where it serves the SDK, as the demo app does
+  // through its sign-in gate) and then faded in over half a second, so it was gone for a moment on every page. A page in
+  // Arabic with neither the Arabic words nor the last page's panel to draw from waits for them, as before, rather than
+  // show English first.
+  if (document.body && ((lookHold ? lookHold.lang : resolveLang(LANG_PREF)) !== "ar" || window.continuumGuardAR || SNAP_DICT)) {
+    try { buildPanel(); } catch (e) {
+      try { var half = document.getElementById("continuum-guard-host"); if (half) half.remove(); } catch (x) {}
+      panelEl = null; shadow = null; rootEl = null;   // init builds it again
+    }
   }
 
   function boot() { ensureDeps().then(function () { if (document.body) init(); else document.addEventListener("DOMContentLoaded", init); }).catch(function (e) { console.warn("[continuum-guard]", e.message); }); }

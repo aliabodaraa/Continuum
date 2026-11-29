@@ -15,6 +15,16 @@ const SqliteSessionStore = require("./lib/sessionStore");
 
 const app = express();
 
+// The SDK's own scripts first (2026-11-29). Every other request goes through the session and the sign-in gate below,
+// which asks Continuum for the user's onboarding each time, so every page waited for that round trip once more before
+// its panel could even start (the owner: the panel went missing for a moment on each page). These files are the same
+// for everyone and hold nothing of a user; the pages that load them stay behind the gate, and so does sdk/study.html,
+// which is not served here.
+const SDK_ASSETS = path.join(__dirname, "sdk-assets");
+app.get("/guard.js", (req, res, next) => res.sendFile(path.join(SDK_ASSETS, "guard.js"), (err) => { if (err) next(); }));
+app.use("/js", express.static(path.join(SDK_ASSETS, "js")));
+app.use("/vendor/simplewebauthn", express.static(path.join(SDK_ASSETS, "vendor", "simplewebauthn")));
+
 // Middleware
 app.use(bodyParser.json({ limit: "5mb" }));
 app.use(
