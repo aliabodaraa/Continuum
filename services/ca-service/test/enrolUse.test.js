@@ -101,7 +101,8 @@ test.before(async () => {
   stubUrl = `http://127.0.0.1:${stub.address().port}`;
   if (ON_PG) { PG_URL = await PG.freshDatabase("ca_enrol_use"); process.env.DATABASE_URL = PG_URL; }
   delete process.env.MOUSE_ENROL_USE_SAMPLES;   // as deployed: half of the enrolment from ordinary use
-  base = await start({});
+  // the collection's pace off here, so these tests count windows exactly; the pace has its own test (6015)
+  base = await start({ MOUSE_USE_MINUTES_PER_SAMPLE: "0" });
 });
 
 test.after(async () => {
@@ -566,6 +567,42 @@ test("the answers carry the version of the organisation's settings, and it chang
   // without an identity: the deployment defaults, and no version (nothing of an organisation's to follow)
   const plain = await (await fetch(`${base}/v1/keystroke/config`)).json();
   assert.equal(plain.settingsVersion, undefined);
+});
+
+test("the pace: a burst gives at most 20 windows, then one sample's worth in three minutes; a window not taken is never taken", async () => {
+  const paced = await start({ MOUSE_USE_MINUTES_PER_SAMPLE: "3" });
+  const sub = 6015;
+  const at = (method, p, body) => callAt(paced, method, p, sub, body);
+  let pad;
+  for (let i = 0; i < 4; i++) { pad = await at("POST", "/v1/mouse/enroll", { windows: sample(`${sub} pad ${i}`) }); assert.equal(pad.status, 202); }
+  assert.equal(pad.d.useMinutes, 12, "the pad's last answer says how long the rest takes at least");
+  assert.equal((await at("GET", `/v1/mouse/status/${sub}`)).d.useMinutesPerSample, 3);
+  const checks = useChecks(`${sub} use`, 10);   // 60 windows, then 20 new ones with each check
+  const used = async (u) => count("mouse_use_windows", sub, ` AND used = ${u}`);
+  let d = (await at("POST", "/v1/mouse/check", { windows: checks[0] })).d;
+  assert.deepEqual(d.use, { added: 0, needed: 4, pendingWindows: 0, sampleWindows: 55 }, "the first check: remembered");
+  d = (await at("POST", "/v1/mouse/check", { windows: checks[1] })).d;
+  assert.equal(d.use.pendingWindows, 20, "after a pause: a burst of 20 at once");
+  for (let k = 2; k < 6; k++) d = (await at("POST", "/v1/mouse/check", { windows: checks[k] })).d;
+  assert.equal(d.use.pendingWindows, 20, "movement that goes on gives nothing more until the pace allows it");
+  assert.equal(await used(3), 80, "the windows not taken are kept out");
+  // three minutes later (the pace's state set back): no more than a burst again
+  const back = (ms) => write("UPDATE decision_state SET value = ? WHERE user_id = ? AND key = 'mouse_use_budget'", JSON.stringify({ tokens: 0, at: Date.now() - ms }), sub);
+  await back(3 * 60000);
+  d = (await at("POST", "/v1/mouse/check", { windows: checks[6] })).d;
+  assert.equal(d.use.pendingWindows, 40);
+  // one minute later: about 18 (55 in three minutes); 58 make the first sample
+  await back(60000);
+  d = (await at("POST", "/v1/mouse/check", { windows: checks[7] })).d;
+  assert.deepEqual(d.use, { added: 1, needed: 4, pendingWindows: 3, sampleWindows: 55 });
+  assert.equal(await used(3), 82, "of that check's 20 new windows the newest 18 were taken");
+  // the windows kept out are never taken: the first check's and the skipped ones come again, nothing changes
+  for (const k of [0, 2, 3]) d = (await at("POST", "/v1/mouse/check", { windows: checks[k] })).d;
+  assert.deepEqual(d.use, { added: 1, needed: 4, pendingWindows: 3, sampleWindows: 55 });
+  // a lock drops the pace with the rest
+  assert.equal((await callAt(paced, "POST", "/v1/lock/set", sub, {})).status, 200);
+  assert.equal((await rows("SELECT COUNT(*) AS n FROM decision_state WHERE user_id = ? AND key = 'mouse_use_budget'", sub))[0].n, 0);
+  assert.equal((await callAt(paced, "POST", "/v1/lock/clear", sub, {})).status, 200);
 });
 
 test("MOUSE_ENROL_USE_SAMPLES=0: the enrolment of eight pad samples, as before", async () => {

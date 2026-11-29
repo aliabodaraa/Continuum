@@ -8,9 +8,10 @@
 // real model service. It prints whether the samples are the windows the collection's rule gives, in the same order, and
 // both thresholds.
 // On 2026-11-27 both days matched the comparison to the last digit (0.3392874452402928 and 0.36009241800281944). Since
-// 2026-11-29 a collection only remembers each client's first check (it carries movement from before), so the samples
-// are the first 220 distinct windows after the first check's: the script checks those exactly, and prints the
-// threshold beside the comparison's, which no longer has to be equal. It fails only when the windows differ.
+// 2026-11-29 a collection only remembers each client's first check (it carries movement from before), and takes the
+// windows at a pace (one sample's worth in MOUSE_USE_MINUTES_PER_SAMPLE minutes, 3 by default; 0 = none), so the
+// samples are the windows this script works out from that rule and the checks' own times: it checks those exactly, and
+// prints the threshold beside the comparison's, which no longer has to be equal. It fails only when the windows differ.
 //
 // It reads the owner's private exports (never in the repository) and prints numbers only, no movement. Run it in a
 // throwaway container of the ca-service image, beside a throwaway container of the model service:
@@ -43,24 +44,51 @@ const USER = 990000 + Number(DAY.slice(-2));   // a made-up user of the throwawa
     if (r.status !== 202) throw new Error("a pad sample was refused: " + JSON.stringify(r.body).slice(0, 200));
   }
   const checks = old.checks.filter((c) => String(c.checked_at).startsWith(DAY)).sort((a, b) => a.decision_id - b.decision_id);
-  // the collection's samples: the first check of the day only remembered, then the first 220 distinct windows of the
-  // others that it did not carry, in order (the comparison took the first 220 distinct windows of all the day's checks)
+  const timeOf = (c) => Date.parse(String(c.checked_at).replace(" ", "T") + "Z");
+  // The collection's rule, worked out here on its own: the first check of the day only remembered; of each later check
+  // the windows not seen before, in order, of which the newest the pace allows are taken (since 2026-11-29: a bucket of
+  // 20 at most that fills with 55 windows in PACE minutes, by the checks' own times); the first 220 taken are the four
+  // samples. (The comparison took the first 220 distinct windows of all the day's checks.)
+  const PACE = (() => { const v = process.env.MOUSE_USE_MINUTES_PER_SAMPLE; return v === undefined || v === "" ? 3 : Math.max(0, Number(v) || 0); })();
   const seen = new Set(checks.length ? checks[0].windows.map((w) => JSON.stringify(w)) : []), first = [];
-  for (const c of checks.slice(1)) for (const w of c.windows) { const k = JSON.stringify(w); if (!seen.has(k)) { seen.add(k); if (first.length < 220) first.push(k); } }
-  let n = 0, last = null;
-  for (const c of checks) {
-    n += 1;
-    last = await mouse.checkMouse(USER, c.windows);
-    if (last.status !== 200) throw new Error("a check was answered " + last.status + " " + JSON.stringify(last.body).slice(0, 200));
-    if (last.body.phase === "confirm") break;
+  let tokens = null, lastAt = null;
+  for (const c of checks.slice(1)) {
+    const novel = [];
+    for (const w of c.windows) { const k = JSON.stringify(w); if (!seen.has(k)) { seen.add(k); novel.push(k); } }
+    if (!novel.length) continue;
+    let allow = novel.length;
+    if (PACE > 0) {
+      const t = timeOf(c);
+      if (tokens === null) { tokens = 20; lastAt = t; }
+      tokens = Math.min(20, tokens + Math.max(0, t - lastAt) * (55 / (PACE * 60000)));
+      allow = Math.min(novel.length, Math.floor(tokens));
+      tokens -= allow; lastAt = t;
+    }
+    for (const k of novel.slice(novel.length - allow)) if (first.length < 220) first.push(k);
   }
+  // The checks reach the product code at their own times (Date.now as each was made), so its pace runs on them too.
+  const realNow = Date.now;
+  let n = 0, last = null;
+  try {
+    for (const c of checks) {
+      n += 1;
+      const t = timeOf(c);
+      Date.now = () => t;
+      last = await mouse.checkMouse(USER, c.windows);
+      if (last.status !== 200) throw new Error("a check was answered " + last.status + " " + JSON.stringify(last.body).slice(0, 200));
+      if (last.body.phase === "confirm") break;
+    }
+  } finally { Date.now = realNow; }
   const waiting = await db.all("SELECT windows FROM mouse_topup_samples WHERE user_id = ? ORDER BY id", USER);
   const got = waiting.flatMap((r) => JSON.parse(r.windows).map((w) => JSON.stringify(w)));
   const putAside = (await db.get("SELECT COUNT(*) AS n FROM mouse_use_windows WHERE user_id = ? AND used = 1", USER)).n - got.length;
   const remembered = (await db.get("SELECT COUNT(*) AS n FROM mouse_use_windows WHERE user_id = ? AND used = 2", USER)).n;
   const same = got.length === first.length && got.every((k, i) => k === first[i]);
-  console.log(`${DAY}: ${n} of ${checks.length} checks gave ${waiting.length} samples (phase ${last.body.phase}); windows of the first check only remembered: ${remembered}; `
-    + `windows put aside by the checks of a sample: ${putAside}; the 220 windows the rule gives, in the same order: ${same}`);
+  const skipped = (await db.get("SELECT COUNT(*) AS n FROM mouse_use_windows WHERE user_id = ? AND used = 3", USER)).n;
+  const span = n > 1 ? (timeOf(checks[n - 1]) - timeOf(checks[1])) / 60000 : 0;
+  console.log(`${DAY}: ${n} of ${checks.length} checks (${span.toFixed(1)} min from the second to the last) gave ${waiting.length} samples (phase ${last.body.phase}); `
+    + `pace ${PACE} min per sample; windows of the first check only remembered: ${remembered}; left out by the pace: ${skipped}; `
+    + `put aside by the checks of a sample: ${putAside}; the 220 windows the rule gives, in the same order: ${same}`);
   const c = await mouse.confirmTopUp(USER);
   if (c.status !== 202) throw new Error("the confirmation was answered " + c.status + " " + JSON.stringify(c.body));
   const t = await mouse.retrainMouse(USER);

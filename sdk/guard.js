@@ -1105,9 +1105,12 @@
     drawMouseUse();
   }
   // After the pad's last sample: what happens next, said once.
-  function padDoneWindow(n, onOk) {
+  // m: the minutes of ordinary use the rest takes at least (the server's pace, 2026-11-29; 0 or absent: no pace)
+  function padDoneWindow(n, onOk, m) {
     openWiz('<div class="hero"><div class="orb ok">' + svg("check") + '</div></div><div class="t">' + h("The pad is done ✓") + '</div><div class="d">'
-      + h("Now just use the site as usual. Continuum takes the other {n} samples from your normal mouse movement, then asks for your passkey once to build your mouse model.", { n: n })
+      + (m > 0
+        ? h("Now just use the site as usual for about {m} minutes. Continuum takes the other {n} samples from your normal mouse movement, spread over that time, then asks for your passkey once to build your mouse model.", { n: n, m: m })
+        : h("Now just use the site as usual. Continuum takes the other {n} samples from your normal mouse movement, then asks for your passkey once to build your mouse model.", { n: n }))
       + '</div><button class="b" id="mgot">' + h("Got it") + "</button>", onOk, "center");
     wizEl.querySelector("#mgot").addEventListener("click", onOk);
   }
@@ -1835,7 +1838,7 @@
         // the user is told so here; in the onboarding the last screen says it (runOnboarding).
         onPadDone: function (d) {
           if (!optional) { resolve("learning"); return; }
-          padDoneWindow(Number(d && d.use && d.use.needed) || 4, function () { resolve("learning"); });
+          padDoneWindow(Number(d && d.use && d.use.needed) || 4, function () { resolve("learning"); }, Number(d && d.useMinutes) || 0);
         },
       });
     });
@@ -2070,7 +2073,7 @@
       onEnrolled: function () { if (obState) obState.mouse = true; if (!mouseOn) setMouse(true); },
       resolveOnTrained: function (d) { renderMouseTrained(d || {}); },
       onAlreadyEnrolled: function () { renderMouseTrained({}); },
-      onPadDone: function (d) { padDoneWindow(Number(d && d.use && d.use.needed) || 4, closeWiz); },
+      onPadDone: function (d) { padDoneWindow(Number(d && d.use && d.use.needed) || 4, closeWiz, Number(d && d.useMinutes) || 0); },
     });
   }
 

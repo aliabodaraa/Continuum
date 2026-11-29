@@ -203,7 +203,8 @@
             var G = window.Continuum, me = G.mouseEnrolment ? G.mouseEnrolment() : {};
             if (me.phase === "use") {
               art("ok", "check");
-              title("The pad is done", "Close this tab and use your browser as usual. Continuum Guard takes the rest of your mouse samples from your normal movement on the sites you visit, then asks for your passkey once to finish.");
+              // the server takes the samples of ordinary use at a pace (2026-11-29): four take at least about 12 minutes
+              title("The pad is done", "Close this tab and use your browser as usual for about 12 minutes. Continuum Guard takes the rest of your mouse samples from your normal movement on the sites you visit, spread over that time, then asks for your passkey once to finish.");
               toExtension({ type: "continuum-ext-enrolled" });
               return;
             }

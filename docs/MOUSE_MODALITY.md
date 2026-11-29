@@ -118,7 +118,20 @@ representation, its Table I; Experiment A found no richer representation measura
   begin after the first check and the thresholds are 0.4243 and 0.3624. The comparison run with the same change
   (`analysis/phase7/run_onesit_skipfirst.py`, `artifacts/phase7/onesit_skipfirst_result.*`) still finds both mixed
   profiles acceptable: 1 request in 11.5 min of his other days and none in 4.6 min, against the profile M's 6 and 4,
-  and 87-88% of the SapiMouse impostors caught, raw and scaled. The four samples wait in `mouse_topup_samples`, an hour at most, and reach the profile
+  and 87-88% of the SapiMouse impostors caught, raw and scaled.
+  The pace (since 29 Nov). That first enrolment took its samples of ordinary use from about a minute and a half of
+  continuous movement; the profile (threshold 0.62) accepted him the same evening, one passkey request in 60 checks,
+  and turned him down the next morning, three in eight, when his movement had longer and faster steps and more small
+  ones than that minute held (median 6.1 px, 12.5% under 2 px, 90th percentile 22 px; the samples 6.0 px, 5%, 12 px).
+  The comparison's samples came from minutes of work. So the windows are now taken at a pace: of each check, the new
+  windows the bucket allows (20 at most at once, filling with one sample's worth in three minutes;
+  `MOUSE_USE_MINUTES_PER_SAMPLE`, 3, 0 = none), the newest first, and a window not taken when it came is never taken.
+  Four samples then cover at least about twelve minutes of ordinary use in the same session; the pad's last answer says
+  so (`useMinutes`) and the SDK's window after the pad tells the user. The same rule on his checks of 23 and 24 Nov
+  (`replay_enrol_use.js` through the product code; `analysis/phase7/run_onesit_pace.py`, results in
+  `artifacts/phase7/onesit_pace*_result.*`, the two giving the same thresholds, 0.3953 and 0.3923): no passkey request
+  in 11.5 min and in 4.6 min of his other days, against M's 6 and 4, and 87.4-88.1% of the SapiMouse impostors caught.
+  22 Nov does not give four samples at this pace. The four samples wait in `mouse_topup_samples`, an hour at most, and reach the profile
   only through the confirmation, which the gateway calls with the step-up token of a passkey: the user's word that the
   movement was his. A lock drops what was collected and waits (`lib/lock.js`). Two clients of one user on the same
   movement (a site's own SDK and the browser extension on that site) would give it twice, a few steps apart, so while

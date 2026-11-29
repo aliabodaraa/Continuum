@@ -235,7 +235,9 @@ option — a rise in these is either an outage or someone arranging one.
   at every check, and one with half of its samples from ordinary use did not (docs/MOUSE_MODALITY.md,
   artifacts/phase7/onesit_*). After the pad ca-service collects the windows of the user's checks, which no
   model can score yet (each distinct window once, a sample every 55; each client's first check of the
-  collection is only remembered, since it carries the page's movement from before); the four wait outside the profile,
+  collection is only remembered, since it carries the page's movement from before; since 2026-11-29 the windows are
+  taken at a pace, one sample's worth in three minutes at most, so the four cover at least about twelve minutes of
+  ordinary use); the four wait outside the profile,
   an hour at most, and the gateway's confirmation, with the step-up token of a passkey, moves them in and
   queues the model. A lock drops what was collected. `MOUSE_ENROL_USE_SAMPLES=0` restores eight pad samples.
   The model is trained on the user's latest 440 windows by ca-service's durable training queue (nine

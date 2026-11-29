@@ -159,6 +159,7 @@ window.continuumGuardAR = {
   // ---- half of a mouse enrolment, and a top-up, from ordinary use (2026-11-27) ----
   "The pad is done ✓": "اكتملت عيّنات اللوحة ✓",
   "Now just use the site as usual. Continuum takes the other {n} samples from your normal mouse movement, then asks for your passkey once to build your mouse model.": "استخدم الموقع الآن كعادتك. يأخذ Continuum العيّنات الباقية ({n}) من حركتك العادية بالفأرة، ثم يطلب مفتاح المرور مرة واحدة ليبني نموذج الفأرة.",
+  "Now just use the site as usual for about {m} minutes. Continuum takes the other {n} samples from your normal mouse movement, spread over that time, then asks for your passkey once to build your mouse model.": "استخدم الموقع الآن كعادتك نحو {m} دقيقة. يأخذ Continuum العيّنات الباقية ({n}) من حركتك العادية بالفأرة موزّعة على هذا الوقت، ثم يطلب مفتاح المرور مرة واحدة ليبني نموذج الفأرة.",
   "Got it": "فهمت",
   "Learning your mouse movement": "يتعلّم حركة فأرتك",
   "Adding samples from your use": "إضافة عيّنات من استخدامك",

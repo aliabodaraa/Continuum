@@ -84,7 +84,7 @@ function api(p, method, body) {
     if (state.pad >= 4) return { __status: 409, ok: false, error: "pad_full", phase: phase(), padSamples: 4, use: { added: state.useAdded, needed: 4 } };
     state.pad++;
     return { ok: true, trained: false, phase: state.pad >= 4 ? "use" : "pad", samplesOnFile: state.pad, samplesRequired: 8, padSamples: 4,
-      use: { added: 0, needed: 4, pendingWindows: 0, sampleWindows: 55 }, sampleWindows: 55, totalWindows: state.pad * 55 };
+      use: { added: 0, needed: 4, pendingWindows: 0, sampleWindows: 55 }, useMinutes: 12, sampleWindows: 55, totalWindows: state.pad * 55 };
   }
   if (p === "/v1/sdk/mouse/check") {
     state.checks++;
@@ -288,8 +288,9 @@ try {
   await shot(s, "en-pad-of-four");
   await work(s, 4, 90);
   const padDone = await waitFor(s, `(${WIZ}) && (${WIZ}).title === 'The pad is done ✓' && !(${WIZ}).pad`, 8000);
-  ok("…after the fourth the pad closes and the window says what comes next", padDone && state.enrolls.length === 4 && state.pad === 4 && /other 4 samples from your normal mouse movement/.test(await wizText()),
-    `${state.enrolls.length} samples sent; ${(await wizText()).slice(0, 110)}`);
+  ok("…after the fourth the pad closes and the window says what comes next, and how long (the server's pace)", padDone && state.enrolls.length === 4 && state.pad === 4
+    && /other 4 samples from your normal mouse movement/.test(await wizText()) && /about 12 minutes/.test(await wizText()),
+    `${state.enrolls.length} samples sent; ${(await wizText()).slice(0, 160)}`);
   await shot(s, "en-pad-done");
   await clickIn(s, "#mgot");
   await sleep(400);

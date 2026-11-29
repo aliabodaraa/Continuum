@@ -206,6 +206,28 @@ const USE_EXTENSION_FIRST_MS = 5 * 60000;
 // movement after it is collected. The site's SDK empties its own recorder at that moment, so for it this costs one
 // check of movement.
 const USE_PRIMED_KEY = "mouse_use_primed";
+// The pace of a collection (2026-11-29, owner: "build it"). The owner's first enrolment with this flow took its four
+// samples of ordinary use from about a minute and a half of continuous movement; the profile accepted him that evening
+// (one passkey request in 60 checks) and turned him down the next morning (three in eight), when his movement had longer
+// and faster steps, and more small ones, than that minute held (median 6.1 px, 12.5% of steps under 2 px, 90th
+// percentile 22 px; the samples 6.0 px, 5%, 12 px). The comparison's samples of ordinary use came from minutes of work,
+// not from one burst. So windows are taken at a pace: enough for one sample every USE_MINUTES_PER_SAMPLE minutes (3),
+// up to USE_BURST_WINDOWS at once after a pause, the newest of a check first; a window not taken when it arrived is
+// never taken later (`used` 3). Four samples then cover at least about twelve minutes of the user's ordinary use, in
+// the same session. MOUSE_USE_MINUTES_PER_SAMPLE=0 turns the pace off.
+const USE_MINUTES_PER_SAMPLE = (() => { const v = process.env.MOUSE_USE_MINUTES_PER_SAMPLE; return v === undefined || v === "" ? 3 : Math.max(0, Number(v) || 0); })();
+const USE_BURST_WINDOWS = 20;
+const USE_BUDGET_KEY = "mouse_use_budget";
+// How many of `n` new windows the pace lets the collection take now (a token bucket kept per user in decision_state).
+async function useAllowance(userId, n) {
+  if (!(USE_MINUTES_PER_SAMPLE > 0) || n <= 0) return n;
+  const now = Date.now(), perMs = SAMPLE_WINDOWS / (USE_MINUTES_PER_SAMPLE * 60000);
+  const b = (await decisionState.get(userId, USE_BUDGET_KEY, null)) || { tokens: USE_BURST_WINDOWS, at: now };
+  const tokens = Math.min(USE_BURST_WINDOWS, Number(b.tokens) + Math.max(0, now - Number(b.at)) * perMs);
+  const allow = Math.min(n, Math.floor(tokens));
+  await decisionState.set(userId, USE_BUDGET_KEY, { tokens: tokens - allow, at: now });
+  return allow;
+}
 async function useSourceAllows(userId, client) {
   const now = Date.now();
   if (client === "extension") { await decisionState.set(userId, USE_EXTENSION_KEY, { at: now }); return true; }
@@ -230,6 +252,7 @@ async function dropCollected(userId) {
   await db.run("DELETE FROM mouse_use_windows WHERE user_id = ?", userId);
   await decisionState.clear(userId, USE_EXTENSION_KEY);
   await decisionState.clear(userId, USE_PRIMED_KEY);   // the next collection remembers each client's first check again
+  await decisionState.clear(userId, USE_BUDGET_KEY);   // and starts its pace afresh
 }
 
 const useHash = (w) => crypto.createHash("sha1").update(JSON.stringify(w)).digest("base64");
@@ -246,8 +269,9 @@ async function useSampleOk(userId, sample) {
 // The windows of one check join the user's collection, each distinct window once, in the order they arrive; whenever
 // SAMPLE_WINDOWS of them are there a sample is cut and waits with the others. A check carries the page's last windows,
 // so most of them were seen with the check before: `hash` keeps them out. A client's first check of the collection is
-// only remembered (USE_PRIMED_KEY). Two checks of one user handled at once cut no window twice (the transaction:
-// SQLite's single writer, an advisory lock per user on PostgreSQL).
+// only remembered (USE_PRIMED_KEY), and the new windows of the others are taken at the collection's pace
+// (useAllowance). Two checks of one user handled at once cut no window twice (the transaction: SQLite's single writer,
+// an advisory lock per user on PostgreSQL).
 // Returns { added, needed, pendingWindows, sampleWindows }: the samples waiting, and how far the next one is.
 async function collectUse(userId, windows, needed, client) {
   let waiting = (await topUpWaiting(userId)).length;
@@ -269,8 +293,12 @@ async function collectUse(userId, windows, needed, client) {
     }
     const keys = [...fresh.keys()];
     const have = new Set((await db.all(`SELECT hash FROM mouse_use_windows WHERE user_id = ? AND hash IN (${keys.map(() => "?").join(",")})`, userId, ...keys)).map((r) => r.hash));
-    for (const [k, w] of fresh) {
-      if (!have.has(k)) await db.run("INSERT INTO mouse_use_windows (user_id, hash, win, used) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, hash) DO NOTHING", userId, k, JSON.stringify(w), used);
+    const novel = [...fresh].filter(([k]) => !have.has(k));
+    // at the collection's pace: the newest of them, as many as it allows now; the others are never taken (`used` 3)
+    const allow = used === 2 ? 0 : await useAllowance(userId, novel.length);
+    for (let i = 0; i < novel.length; i++) {
+      const [k, w] = novel[i], u = used === 2 ? 2 : i >= novel.length - allow ? 0 : 3;
+      await db.run("INSERT INTO mouse_use_windows (user_id, hash, win, used) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, hash) DO NOTHING", userId, k, JSON.stringify(w), u);
     }
   }
   let pending = 0;
@@ -462,6 +490,8 @@ async function enrollMouse(userId, windows, opts = {}) {
         samplesRequired: SAMPLES_REQUIRED,
         padSamples: ENROL_PAD_SAMPLES,
         use: { added: 0, needed: ENROL_USE_SAMPLES, pendingWindows: 0, sampleWindows: SAMPLE_WINDOWS },
+        // at least this many minutes of ordinary use give the rest (the collection's pace; 0: no pace)
+        useMinutes: ENROL_USE_SAMPLES * USE_MINUTES_PER_SAMPLE,
         sampleWindows: SAMPLE_WINDOWS,
         totalWindows: total,
         need: MIN_ENROLL_WINDOWS,
@@ -780,6 +810,7 @@ async function mouseStatus(userId) {
     useNeeded: ENROL_USE_SAMPLES,
     useAdded: current ? 0 : Math.min(waitingNow, ENROL_USE_SAMPLES),
     usePendingWindows,
+    useMinutesPerSample: USE_MINUTES_PER_SAMPLE,
     topUpOpen: !!topUpUntil,
     topUpUntil: topUpUntil ? new Date(topUpUntil).toISOString() : null,
     enrolled: current,
