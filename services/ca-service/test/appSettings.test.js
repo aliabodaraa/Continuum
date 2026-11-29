@@ -5,7 +5,18 @@ const assert = require("node:assert/strict");
 
 delete process.env.CONTINUUM_PANEL_LANGUAGE;
 delete process.env.CONTINUUM_PANEL_THEME;
-const { ENV, forRequest } = require("../lib/appSettings");
+const { ENV, forRequest, versionFor } = require("../lib/appSettings");
+
+test("the settings' version: the same settings give the same stamp, any change another", () => {
+  const req = (cfg) => ({ identity: { settings: cfg } });
+  const base = { panel: "show", ks: "on", ms: "on", lang: "auto", theme: "auto", m: [] };
+  const v = versionFor(req(base));
+  assert.match(v, /^[\w-]{12}$/);
+  assert.equal(versionFor(req({ ...base })), v);
+  for (const change of [{ ms: "off" }, { ks: "off" }, { panel: "hide" }, { lang: "ar" }, { theme: "dark" }, { kw: 2 }, { pa: "1" }, { m: ["mouse"] }]) {
+    assert.notEqual(versionFor(req({ ...base, ...change })), v, JSON.stringify(change));
+  }
+});
 
 test("without a claim: the deployment defaults, automatic language and colours", () => {
   assert.deepEqual([ENV.panelLanguage, ENV.panelTheme], ["auto", "auto"]);

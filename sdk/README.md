@@ -22,7 +22,11 @@ sdk/
      data-onboarding="eager|lazy", data-lang="auto|en|ar" (the panel's language; auto = the page's
      <html lang>, else the browser's), data-theme="auto|light|dark" (its colours; auto = the device's
      mode). A value the organisation chose in its console (or the operator on the operator page)
-     overrides these; a deployment default does not. The Arabic phrases are in js/guard-ar.js, loaded
+     overrides these; a deployment default does not. An open page follows the console as it changes,
+     with no reload: every answer carries the version of the settings it was made with
+     (settingsVersion), and another version, the page coming back into view, or 10 s in view make
+     the SDK read them again and apply what changed (a channel turned off stops and shows "off for
+     this site"; turned on, it starts as at a page load). The Arabic phrases are in js/guard-ar.js, loaded
      only when Arabic is used; the enrolment passages stay English (the typing model is trained on them). -->
 <script>
   // after your own login, hand the SDK a backend-signed identity token

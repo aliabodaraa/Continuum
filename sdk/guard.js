@@ -131,6 +131,14 @@
   var identityToken = cfg.identity || null, started = false, ksInputHandler = null, ksPasteHandler = null;
   var readyCbs = [];
   var ONBOARD_MODE = cfg.onboarding || "eager"; // may be overridden by server config
+  // What the page itself chose (its data-* attributes, or the built-in defaults): a setting the organisation's console
+  // stops managing goes back to it when the settings are read again (loadConfig).
+  var PAGE = { keystroke: cfg.keystroke, mouse: cfg.mouse, panel: PANEL, onboarding: ONBOARD_MODE, lang: LANG_PREF, theme: THEME_PREF };
+  // The organisation's settings follow its console while the page is open (owner, 2026-11-29: "a change in the console
+  // should show everywhere at once"). Every answer to a check, a status or a sample carries the version of the settings
+  // it was made with (ca-service settingsVersion); another version than the one read, the page coming back into view, or
+  // SETTINGS_POLL_MS in view make the page read them again, and what changed is applied as the page stands.
+  var cfgVersion = "", cfgRefreshing = null, SETTINGS_POLL_MS = 10000, settingsWatched = false;
   var ksBuilding = false, ksBuildTimer = null;   // typing model being built on the server's queue
   var obState = null;                            // {passkey, keystroke, mouse} for THIS user
 
@@ -143,6 +151,9 @@
   }
   async function reqJson(path, method, body) {
     var r = await req(path, method, body); var d = await r.json().catch(function () { return {}; });
+    // The answer was made with other settings than the ones this page read: the organisation changed them in its
+    // console meanwhile, so they are read again and applied at once (refreshSettings).
+    if (path !== EP.config && d && d.settingsVersion && cfgVersion && d.settingsVersion !== cfgVersion) refreshSettings();
     // A 423 that says the ACCOUNT is locked (the demo app's gate: continuousAuthLocked; Continuum: locked) brings up the
     // passkey prompt, whichever request got it (2026-11-25). The lock may come from another tab: this one showed nothing,
     // and its buttons were refused, until a check of its own asked for the passkey. Its own channel did not lock it, so
@@ -1710,6 +1721,8 @@
         if (opts.topUp && r.status === 409 && r.d && r.d.error === "topup_full") { st.onFile = st.required; renderConfirm(); return; }
         // The pad's share was on file already (its last sample sent from another window): the rest is ordinary use.
         if (!opts.topUp && r.status === 409 && r.d && r.d.error === "pad_full") { padDone(r.d); return; }
+        // The organisation turned the mouse off meanwhile (its console): the pad closes and the panel says so.
+        if (r.status === 409 && r.d && r.d.error === "mouse_disabled") { close(); mouseTurnedOff(); return; }
         if (!r.ok) {
           // e.g. the step-size gate: a mechanical or jittering movement is not stored. Redo it.
           e.textContent = t("{why} — this sample starts again.", { why: (r.d && r.d.error) || t("This sample was not accepted") });
@@ -2143,6 +2156,8 @@
       var r = await reqJson(EP.ksCheck, "POST", { textLength: typed, keystrokeEvents: events.slice(-1400), keystrokeTimings: timings, sourcePath: location.pathname });
       if (r.status === 401 && MODE === "demo") { sessionEnded(); return; }
       var d = r.d; if (d && d.riskToken) latestRiskToken = d.riskToken;
+      // The organisation turned typing off in its console while this page was open: the server refuses the check.
+      if (r.status === 409 && d && d.error === "keystroke_disabled") { keystrokeTurnedOff(); return; }
       lastCheckedWindowCount = ksWindowCount(ksKeyCount(events));
       var ev = d.typingEvaluation || {};
       var wc = ev.windowCount || 0, pct = d.modelConfidence != null ? Math.round(d.modelConfidence * 100) : null;
@@ -2401,6 +2416,16 @@
   function updateToggle() { if (toggleEl) { toggleEl.className = "tgl" + (mouseOn ? " on" : ""); toggleEl.textContent = mouseOn ? "on" : "off"; toggleEl.setAttribute("aria-checked", String(mouseOn)); } }
   function setMouse(on) { mouseOn = !!on; try { localStorage.setItem(LS_MOUSE, mouseOn ? "1" : "0"); } catch (e) {} if (mouseOn) { startMouse(); setMouseRow("col", "warming up…", { prog: 0 }); } else { stopMouse(); abortUseSample(); setMouseRow("mut", "off"); } updateToggle(); drawMouseUse(); }
   function startMouse() { stopMouse(); if (mouseTracker) mouseTracker.reset(); lastMouseEvents = 0; mouseTimer = setInterval(mouseTick, MOUSE_CHECK_MS); }
+  // The organisation turned the mouse off in its console while this page was open, so the server refuses its checks and
+  // samples (mouse_disabled). From here the panel shows the mouse as on a page loaded with it off ("off for this site",
+  // no switch, no "+", no card) and sends nothing more; before, the row went on looking as if the mouse were watched
+  // (owner, 2026-11-29). The user's own choice on the switch is kept for later; a reload reads the settings again.
+  function mouseTurnedOff() {
+    cfg.mouse = "off";
+    stopMouse(); mouseOn = false; abortUseSample();
+    mouseUse = null; clearTimeout(useBuildT); if (museEl) museEl.style.display = "none";
+    updateToggle(); applyPanel();
+  }
   function stopMouse() { if (mouseTimer) clearInterval(mouseTimer); mouseTimer = null; }
   async function mouseTick() {
     if (locked || signedOut || !mouseTracker) return;
@@ -2420,6 +2445,8 @@
       var r = await reqJson(EP.mouseCheck, "POST", { windows: windows.slice(-MOUSE_MIN_WINDOWS) });
       if (r.status === 401 && MODE === "demo") { sessionEnded(); return; }
       var d = r.d; if (d && d.riskToken) latestRiskToken = d.riskToken;
+      // The organisation turned the mouse off in its console while this page was open: the server refuses the check.
+      if (r.status === 409 && d && d.error === "mouse_disabled") { mouseTurnedOff(); return; }
       if (d && d.bufferMax) MOUSE_MIN_WINDOWS = d.bufferMax;   // the server's vote length is authoritative
       // Locked while this check was on its way (its own 423 says the account is locked): no verdict to show (2026-11-25).
       if (locked) { setMouseRow("bad", "locked — verify"); return; }
@@ -2455,7 +2482,10 @@
   }
 
   async function loadConfig() {
-    try { var r = await reqJson(EP.config); if (!r.ok) return; var c = r.d;
+    try { var r = await reqJson(EP.config); if (!r.ok) return; await applyConfig(r.d); } catch (e) {}
+  }
+  async function applyConfig(c) {
+    {
       if (c.windowSize) WINDOW_SIZE = c.windowSize; if (c.windowStride) WINDOW_STRIDE = c.windowStride;
       if (c.recentWindowCount) RECENT_WINDOW_COUNT = c.recentWindowCount; if (c.sampleWindowCount) SAMPLE_WINDOWS = c.sampleWindowCount; if (c.checkMinTextChars) KS_MIN_CHARS = c.checkMinTextChars;
       if (c.adaptiveConfidenceMin != null) ADAPT_CONFIDENCE_MIN = c.adaptiveConfidenceMin;
@@ -2465,19 +2495,22 @@
       // the page's own attribute; a deployment default only fills in what the page left unset.
       var managed = Array.isArray(c.managed) ? c.managed : [];
       var wins = function (k) { return managed.indexOf(k) >= 0 || !PAGE_SET[k]; };
-      if ((c.panel === "show" || c.panel === "hide") && wins("panel")) PANEL = c.panel;
-      if ((c.keystroke === "on" || c.keystroke === "off") && wins("keystroke")) cfg.keystroke = c.keystroke;
-      if ((c.mouse === "on" || c.mouse === "off") && wins("mouse")) cfg.mouse = c.mouse === "off" ? "off" : "optional";
+      // Each from the page's own choice, then the organisation's where it wins; read again, a setting the console no
+      // longer manages goes back to the page's.
+      PANEL = (c.panel === "show" || c.panel === "hide") && wins("panel") ? c.panel : PAGE.panel;
+      cfg.keystroke = (c.keystroke === "on" || c.keystroke === "off") && wins("keystroke") ? c.keystroke : PAGE.keystroke;
+      cfg.mouse = (c.mouse === "on" || c.mouse === "off") && wins("mouse") ? (c.mouse === "off" ? "off" : "optional") : PAGE.mouse;
       if (PANEL === "hide" && cfg.mouse === "optional") cfg.mouse = "on";   // no panel, no switch: on means on
-      if (c.onboardingMode && wins("onboarding")) ONBOARD_MODE = c.onboardingMode;
+      ONBOARD_MODE = c.onboardingMode && wins("onboarding") ? c.onboardingMode : PAGE.onboarding;
       if (PANEL === "hide" && ONBOARD_MODE === "lazy") ONBOARD_MODE = "eager"; // "enrol when you switch it on" needs the switch
       if (c.adaptiveEnabled != null) ADAPT_ENABLED = !!c.adaptiveEnabled;
       if (c.adaptiveMinGapHours != null && isFinite(Number(c.adaptiveMinGapHours))) ADAPT_GAP_H = Number(c.adaptiveMinGapHours);
-      if (["auto", "en", "ar"].indexOf(c.panelLanguage) >= 0 && wins("panelLanguage")) LANG_PREF = c.panelLanguage;
-      if (["auto", "light", "dark"].indexOf(c.panelTheme) >= 0 && wins("panelTheme")) THEME_PREF = c.panelTheme;
+      LANG_PREF = ["auto", "en", "ar"].indexOf(c.panelLanguage) >= 0 && wins("panelLanguage") ? c.panelLanguage : PAGE.lang;
+      THEME_PREF = ["auto", "light", "dark"].indexOf(c.panelTheme) >= 0 && wins("panelTheme") ? c.panelTheme : PAGE.theme;
+      if (c.settingsVersion) cfgVersion = String(c.settingsVersion);
       applyPanel();
       await relook();
-    } catch (e) {}
+    }
   }
 
   // Show the panel and its controls as the settings allow.
@@ -2493,20 +2526,67 @@
     if (msOff) setMouseRow("mut", "off for this site");
   }
 
-  function startGuard() {
-    if (cfg.keystroke !== "off" && window.continuumKeystrokes) {
-      if (ONBOARD_MODE === "lazy" && obState && !obState.keystroke) {
-        // Lazy: unenrolled modality starts OFF; the toggle runs enrollment on demand.
-        setKeystroke(false); setKb("mut", "off — enable to enroll");
-      } else {
-        // Default ON; respect the user's persisted toggle choice across reloads.
-        var ksPref = null; try { ksPref = localStorage.getItem(LS_KEYSTROKE); } catch (e) {}
-        // Without the panel the user has no switch, so an earlier "off" no longer applies.
-        setKeystroke(PANEL === "hide" || ksPref === null ? true : ksPref === "1");
-      }
+  // The settings read again (refreshSettings), at most one read at a time. Before the guard has started there is nothing
+  // to apply: it starts with what loadConfig read.
+  function refreshSettings() {
+    if (cfgRefreshing || !started) return cfgRefreshing;
+    cfgRefreshing = (async function () {
+      var r = await reqJson(EP.config);
+      if (!r.ok || !r.d) return;
+      // Nothing changed; or a server that gives no version, whose settings are read at page load only, as before: read
+      // again blindly they would undo what its refusals taught this page (adaptive_disabled, say).
+      if (!r.d.settingsVersion || String(r.d.settingsVersion) === cfgVersion) return;
+      var was = { keystroke: cfg.keystroke, mouse: cfg.mouse };
+      await applyConfig(r.d);
+      applySettingsChange(was);
+    })().catch(function () {}).then(function () { cfgRefreshing = null; });
+    return cfgRefreshing;
+  }
+  // What changed in the console, applied to the page as it stands: a channel turned off stops and shows as off; turned
+  // on, it starts as at a page load (the user's own switch and the enrolment decide). The panel, its language and
+  // colours, the packet, the excluded fields and the adaptive settings took effect in loadConfig already.
+  function applySettingsChange(was) {
+    if (!started || signedOut) return;
+    if (was.mouse !== "off" && cfg.mouse === "off") mouseTurnedOff();
+    else if (was.mouse === "off" && cfg.mouse !== "off") startMouseChannel();
+    else if (was.mouse !== cfg.mouse) { updateToggle(); if (cfg.mouse === "on" && !mouseOn) startMouseChannel(); }   // the panel shown or hidden
+    if (was.keystroke !== "off" && cfg.keystroke === "off") keystrokeTurnedOff();
+    else if (was.keystroke === "off" && cfg.keystroke !== "off") startKeystrokeChannel();
+  }
+  function watchSettings() {
+    if (settingsWatched) return;
+    settingsWatched = true;
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") refreshSettings(); });
+    window.addEventListener("focus", function () { refreshSettings(); });
+    setInterval(function () { if (document.visibilityState === "visible") refreshSettings(); }, SETTINGS_POLL_MS);
+  }
+  // The organisation turned typing off in its console while this page was open (its checks are refused, or the settings
+  // read again say so): as the mouse, the panel shows it as on a page loaded with it off, and nothing more is sent.
+  function keystrokeTurnedOff() {
+    cfg.keystroke = "off";
+    stopKeystroke(); ksOn = false; updateKsToggle(); applyPanel();
+  }
+  function startKeystrokeChannel() {
+    if (cfg.keystroke === "off" || !window.continuumKeystrokes) return;
+    if (ONBOARD_MODE === "lazy" && obState && !obState.keystroke) {
+      // Lazy: unenrolled modality starts OFF; the toggle runs enrollment on demand.
+      setKeystroke(false); setKb("mut", "off — enable to enroll");
+    } else {
+      // Default ON; respect the user's persisted toggle choice across reloads.
+      var ksPref = null; try { ksPref = localStorage.getItem(LS_KEYSTROKE); } catch (e) {}
+      // Without the panel the user has no switch, so an earlier "off" no longer applies.
+      setKeystroke(PANEL === "hide" || ksPref === null ? true : ksPref === "1");
     }
+  }
+  function startGuard() {
+    startKeystrokeChannel();
+    startMouseChannel();
+    started = true; ready = true; readyCbs.forEach(function (cb) { try { cb(); } catch (e) {} }); readyCbs = [];
+    watchSettings();
+  }
+  function startMouseChannel() {
     if (cfg.mouse !== "off" && window.mouseFeatures) {
-      mouseTracker = window.mouseFeatures.createMouseTracker(document.documentElement);
+      if (!mouseTracker) mouseTracker = window.mouseFeatures.createMouseTracker(document.documentElement);
       // The pad's samples are on file and the rest is being collected from ordinary use (or waits for the passkey):
       // the checks go on, and the card says where it stands, on every page.
       if (mouseLearning() && !mouseUse) mouseUse = useFrom(obState.mouseUse, "enrol", obState.mousePhase === "confirm");
@@ -2522,7 +2602,6 @@
         setMouse(want);
       }
     }
-    started = true; ready = true; readyCbs.forEach(function (cb) { try { cb(); } catch (e) {} }); readyCbs = [];
   }
 
   // Tear the guard down (used when re-identifying as a different user).

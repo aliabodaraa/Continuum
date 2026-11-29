@@ -13,6 +13,8 @@
 //      waiting for the passkey, it does
 //   8. "Add samples" on the gateway's page: the pages start again from empty buffers; a website's page cannot ask that
 //   9. a plain "no model" answer (the pad is still to be done) is a missing profile, as before
+//  10. a console change: an answer made with another version of the organisation's settings makes the worker read them
+//      again at once, and the pages get what changed (language, colours, a channel turned off)
 //
 //   node extension/scripts/unit_worker_mouse_use.mjs
 import fs from "node:fs"; import path from "node:path"; import vm from "node:vm";
@@ -268,6 +270,39 @@ const uses = (w) => w.sent.filter((m) => m.type === "cg:mouse-use");
   await check(w);
   const st = status(w);
   ok("9. a plain \"no model\" answer (the pad is to be done again): a missing profile, as before, and the collection's state is gone", st.notEnrolled === "mouse" && st.mouseUse === null, `${st.notEnrolled}, ${JSON.stringify(st.mouseUse)}`);
+}
+// ---- 10. a console change reaches the worker at the next check (2026-11-29: "a change in the console should show
+//      everywhere at once")
+{
+  const ENROLLED = { passkey: true, keystroke: true, mouse: true, mousePhase: "enrolled" };
+  let cfg = { mouse: "on", keystroke: "on", panelLanguage: "auto", panelTheme: "auto", settingsVersion: "v1" };
+  let answer = { ...scored(), settingsVersion: "v1" };
+  const w = await start(fresh(ENROLLED), { "/v1/sdk/session": SESSION_OK, "/v1/sdk/mouse/check": () => answer, "/v1/sdk/onboarding": ENROLLED,
+    "/v1/sdk/keystroke/config": () => cfg });
+  const reads = () => w.calls.filter((c) => c.path === "/v1/sdk/keystroke/config").length;
+  w.W("orgConfigAt = 0");   // the last read long ago
+  await check(w);
+  const r1 = reads();
+  ok("10. a started worker reads the settings at the first answer that carries their version", r1 >= 1 && w.W("orgVersion") === "v1", `${r1} reads, version ${w.W("orgVersion")}`);
+  w.W("orgConfigAt = 0");
+  await check(w);
+  ok("…the same version: not read again", reads() === r1, `${reads() - r1} more`);
+  cfg = { ...cfg, panelLanguage: "ar", panelTheme: "dark", settingsVersion: "v2" };
+  answer = { ...scored(), settingsVersion: "v2" };
+  w.sent.length = 0;
+  w.W("orgConfigAt = 0");
+  await check(w);
+  const conf = w.sent.filter((m) => m.type === "cg:config").pop();
+  ok("…another version: read again at once, and the pages get the new language and colours", reads() === r1 + 1 && w.W("orgVersion") === "v2" && !!conf && conf.look.lang === "ar" && conf.look.theme === "dark",
+    `${reads() - r1} more, look ${JSON.stringify(conf && conf.look)}`);
+  cfg = { ...cfg, keystroke: "off", settingsVersion: "v3" };
+  answer = { ...scored(), settingsVersion: "v3" };
+  w.sent.length = 0;
+  w.W("orgConfigAt = 0");
+  await check(w);
+  const conf3 = w.sent.filter((m) => m.type === "cg:config").pop();
+  ok("…typing turned off in the console: the pages stop collecting it at once", !!w.W("state.disabled.keystroke") && !!conf3 && !!conf3.capture,
+    `disabled ${JSON.stringify(w.W("JSON.stringify(state.disabled)"))}`);
 }
 console.log(bad ? `\n${bad} check(s) FAILED` : "\nall checks passed");
 process.exit(bad ? 1 : 0);

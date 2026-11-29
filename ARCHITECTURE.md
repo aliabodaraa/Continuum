@@ -126,7 +126,11 @@ option — a rise in these is either an outage or someone arranging one.
   console (panel, typing and mouse on/off, enrolment, adaptive retraining and its pause, ignored field
   types); the operator page sets the defaults for all of them (precedence: organisation, operator,
   `.env`, built-in; `services/gateway/settings.js`); the gateway signs the effective values into its
-  identity assertion (claim `cfg`), and ca-service enforces them. An owner may delete an organisation (its users are
+  identity assertion (claim `cfg`), and ca-service enforces them. Since 2026-11-29 a console change shows everywhere
+  at once: ca-service's answers to the checks, samples, statuses, onboarding and settings carry `settingsVersion`, a
+  stamp of the effective settings, and the SDK on every open page, the browser extension and the demo's lab page read
+  the settings again when an answer carries another one (the SDK also when its page comes back into view, and every
+  10 s in view), then apply what changed with no reload. An owner may delete an organisation (its users are
   erased with it); the operator can give any tenant to a console account
   (`/v1/admin/tenants/:siteKey/owner`); the built-in demo can't be rotated, revoked or deleted from
   the console, since its secret is `CA_SIGNING_SECRET`. A tenant is an
@@ -230,7 +234,8 @@ option — a rise in these is either an outage or someone arranging one.
   from the user's ordinary use in the same session: a profile from one pad sitting turned its own user down
   at every check, and one with half of its samples from ordinary use did not (docs/MOUSE_MODALITY.md,
   artifacts/phase7/onesit_*). After the pad ca-service collects the windows of the user's checks, which no
-  model can score yet (each distinct window once, a sample every 55); the four wait outside the profile,
+  model can score yet (each distinct window once, a sample every 55; each client's first check of the
+  collection is only remembered, since it carries the page's movement from before); the four wait outside the profile,
   an hour at most, and the gateway's confirmation, with the step-up token of a passkey, moves them in and
   queues the model. A lock drops what was collected. `MOUSE_ENROL_USE_SAMPLES=0` restores eight pad samples.
   The model is trained on the user's latest 440 windows by ca-service's durable training queue (nine

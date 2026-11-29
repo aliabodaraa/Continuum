@@ -91,7 +91,7 @@ function stream(n, seed) {
 }
 const windowsOf = (steps) => { const w = []; for (let s = 0; s + 50 <= steps.length; s += 10) w.push(steps.slice(s, s + 50)); return w; };
 const sample = (seed) => windowsOf(stream(590, seed));
-const { useChecks, samplesOf } = require("./useChecks");
+const { useChecks, collected, FULL } = require("./useChecks");
 // ---- plain typing, as test/contribute.test.js, with the text it would have made (letters only)
 function typed(keys, seed) {
   let t = 0, s = seed, text = "";
@@ -168,18 +168,18 @@ const rows = (sql, ...args) => query(sql, args, false);
 const write = (sql, ...args) => query(sql, args, true);
 const count = async (table, sub) => (await rows(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ?`, sub))[0].n;
 const mouseStatus = async (sub) => (await call("GET", `/v1/mouse/status/${sub}`, sub)).d;
-// A whole enrolment: four pad samples, nine checks of ordinary use (220 distinct windows, four samples), the
-// confirmation. enrolUse[sub]: the four samples the service cut from those checks.
+// A whole enrolment: four pad samples, twelve checks of ordinary use (the first only remembered, then 220 distinct
+// windows, four samples), the confirmation. enrolUse[sub]: the four samples the service cut from those checks.
 const enrolUse = {};
 async function enrolled(sub) {
   for (let i = 0; i < 4; i++) assert.equal((await call("POST", "/v1/mouse/enroll", sub, { windows: sample(`${sub} enrol ${i}`) })).status, 202);
-  const checks = useChecks(`${sub} use`, 9);
+  const checks = useChecks(`${sub} use`, FULL);
   for (const w of checks) assert.equal((await call("POST", "/v1/mouse/check", sub, { windows: w })).status, 200);
   assert.equal((await call("POST", "/v1/mouse/topup/confirm", sub, {})).status, 202);
   let st = {};
   for (let i = 0; i < 100 && !(st.enrolled && !st.training); i++) { await sleep(100); st = await mouseStatus(sub); }
   assert.equal(st.enrolled, true, `the profile was not built:\n${log.slice(-2000)}`);
-  enrolUse[sub] = samplesOf(checks).samples;
+  enrolUse[sub] = collected(checks).samples;
   return st;
 }
 const trainingsOf = (sub) => trained.filter((x) => String(x.userId) === String(sub));

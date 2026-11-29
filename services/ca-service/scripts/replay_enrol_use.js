@@ -5,8 +5,12 @@
 // 27 Nov, then the first 220 distinct windows of his checks of day d). This script feeds the same data through
 // lib/mouse.js as the live service would receive it: the four pad samples to enrollMouse, then his checks of day d, in
 // order, to checkMouse (which collects their windows while no model exists), then confirmTopUp and retrainMouse with the
-// real model service. It prints whether the samples are the same windows in the same order and both thresholds.
-// On 2026-11-27 both days matched to the last digit (0.3392874452402928 and 0.36009241800281944).
+// real model service. It prints whether the samples are the windows the collection's rule gives, in the same order, and
+// both thresholds.
+// On 2026-11-27 both days matched the comparison to the last digit (0.3392874452402928 and 0.36009241800281944). Since
+// 2026-11-29 a collection only remembers each client's first check (it carries movement from before), so the samples
+// are the first 220 distinct windows after the first check's: the script checks those exactly, and prints the
+// threshold beside the comparison's, which no longer has to be equal. It fails only when the windows differ.
 //
 // It reads the owner's private exports (never in the repository) and prints numbers only, no movement. Run it in a
 // throwaway container of the ca-service image, beside a throwaway container of the model service:
@@ -39,9 +43,10 @@ const USER = 990000 + Number(DAY.slice(-2));   // a made-up user of the throwawa
     if (r.status !== 202) throw new Error("a pad sample was refused: " + JSON.stringify(r.body).slice(0, 200));
   }
   const checks = old.checks.filter((c) => String(c.checked_at).startsWith(DAY)).sort((a, b) => a.decision_id - b.decision_id);
-  // the comparison's samples: the first 220 distinct windows of the day's checks, in order
-  const seen = new Set(), first = [];
-  for (const c of checks) for (const w of c.windows) { const k = JSON.stringify(w); if (!seen.has(k)) { seen.add(k); if (first.length < 220) first.push(k); } }
+  // the collection's samples: the first check of the day only remembered, then the first 220 distinct windows of the
+  // others that it did not carry, in order (the comparison took the first 220 distinct windows of all the day's checks)
+  const seen = new Set(checks.length ? checks[0].windows.map((w) => JSON.stringify(w)) : []), first = [];
+  for (const c of checks.slice(1)) for (const w of c.windows) { const k = JSON.stringify(w); if (!seen.has(k)) { seen.add(k); if (first.length < 220) first.push(k); } }
   let n = 0, last = null;
   for (const c of checks) {
     n += 1;
@@ -52,15 +57,16 @@ const USER = 990000 + Number(DAY.slice(-2));   // a made-up user of the throwawa
   const waiting = await db.all("SELECT windows FROM mouse_topup_samples WHERE user_id = ? ORDER BY id", USER);
   const got = waiting.flatMap((r) => JSON.parse(r.windows).map((w) => JSON.stringify(w)));
   const putAside = (await db.get("SELECT COUNT(*) AS n FROM mouse_use_windows WHERE user_id = ? AND used = 1", USER)).n - got.length;
+  const remembered = (await db.get("SELECT COUNT(*) AS n FROM mouse_use_windows WHERE user_id = ? AND used = 2", USER)).n;
   const same = got.length === first.length && got.every((k, i) => k === first[i]);
-  console.log(`${DAY}: ${n} of ${checks.length} checks gave ${waiting.length} samples (phase ${last.body.phase}); windows put aside by the checks of a sample: ${putAside}; `
-    + `the same 220 windows as the comparison, in the same order: ${same}`);
+  console.log(`${DAY}: ${n} of ${checks.length} checks gave ${waiting.length} samples (phase ${last.body.phase}); windows of the first check only remembered: ${remembered}; `
+    + `windows put aside by the checks of a sample: ${putAside}; the 220 windows the rule gives, in the same order: ${same}`);
   const c = await mouse.confirmTopUp(USER);
   if (c.status !== 202) throw new Error("the confirmation was answered " + c.status + " " + JSON.stringify(c.body));
   const t = await mouse.retrainMouse(USER);
   if (t.status !== 200) throw new Error("the training was answered " + t.status + " " + JSON.stringify(t.body).slice(0, 300));
-  console.log(`${DAY}: threshold from the product code ${t.body.threshold}, from the comparison ${ref}, difference ${Math.abs(t.body.threshold - ref).toExponential(1)}; windows used ${t.body.windowsUsed}`);
+  console.log(`${DAY}: threshold from the product code ${t.body.threshold}, from the comparison ${ref} (its samples began with the first check), difference ${(t.body.threshold - ref).toFixed(4)}; windows used ${t.body.windowsUsed}`);
   await db.close();
   try { fs.rmSync(process.env.DB_PATH, { force: true }); } catch (e) { /* the system cleans its temp folder */ }
-  if (!same || Math.abs(t.body.threshold - ref) > 1e-12) process.exit(1);
+  if (!same) process.exit(1);
 })().catch((e) => { console.error("FAILED:", e.message); process.exit(1); });

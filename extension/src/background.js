@@ -178,11 +178,17 @@ var excludeTypes = ["hidden"];
 // device's mode. Kept in storage like the rest, and sent to the pages with the capture config.
 var look = { lang: "auto", theme: "auto" };
 var orgConfigAt = 0;
+// The version of the settings read last (ca-service settingsVersion, 2026-11-29). Every check's answer carries the
+// version it was made with: another one means the organisation changed its console, and the settings are read again at
+// once (onVerdict), so a change shows on every page and in the popup at the next check. Not kept in storage: after the
+// worker was put to sleep the first answer reads the settings again.
+var orgVersion = "";
 function refreshOrgConfig() {
   if (!conn()) return;
   orgConfigAt = Date.now();
   gw("/v1/sdk/keystroke/config", null, "GET").then(function (r) {
     if (!r || r.status !== 200) return;
+    if (r.d.settingsVersion) orgVersion = String(r.d.settingsVersion);
     // A channel switched back on is used again at once (it used to wait up to 10 minutes for a retry).
     var before = disabledKey();
     ["keystroke", "mouse"].forEach(function (ch) {
@@ -360,6 +366,8 @@ function promptEvent(event) {
 function onVerdict(channel, r, sessionId) {
   var d = (r && r.d) || {};
   state.lastCheckAt = Date.now();
+  // made with other settings than the ones read last: the console changed them, read them again now
+  if (d.settingsVersion && String(d.settingsVersion) !== orgVersion) maybeRefreshOrgConfig(2000);
   // The organisation turned this channel off (its console or the operator page): stop sending it, and the pages stop
   // collecting it.
   if (r && r.status === 409 && /_disabled$/.test(String(d.error || ""))) {

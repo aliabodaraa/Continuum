@@ -1001,9 +1001,14 @@
       let WINDOW_STRIDE = 10;
       let CHECK_MIN_TEXT = 80;
 
+      // The version of the organisation's settings read last: a check answered with another one means its console
+      // changed them (the packet, say), and they are read again at once; also when the page comes back into view
+      // (2026-11-29, a console change shows everywhere at once).
+      let _cfgVersion = "";
       async function loadCAConfig() {
         try {
           const cfg = await fetch("/api/text/config").then((r) => r.json());
+          if (cfg.settingsVersion) _cfgVersion = String(cfg.settingsVersion);
           if (cfg.windowSize) WINDOW_SIZE = cfg.windowSize;
           if (cfg.windowStride) WINDOW_STRIDE = cfg.windowStride;
           if (cfg.checkMinTextChars) CHECK_MIN_TEXT = cfg.checkMinTextChars;
@@ -1578,6 +1583,7 @@
           return;
         }
         await loadCAConfig();
+        document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") loadCAConfig(); });
         const data = await res.json();
         applyUserBadge(data.username);
         // Note: a reload while continuousAuthLocked never actually reaches this
@@ -1683,6 +1689,7 @@
             }),
           });
           const data = await res.json();
+          if (data && data.settingsVersion && _cfgVersion && String(data.settingsVersion) !== _cfgVersion) loadCAConfig();
           if (res.status === 423 && data.rhythmEnrollmentRequired) {
             window.location.href = "/dashboard.html";
             return;

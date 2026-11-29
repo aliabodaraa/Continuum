@@ -5,6 +5,8 @@
 //   - the pad gives four samples and takes no more
 //   - then the user's checks, which no model can score yet, give the rest: each distinct window once, in the order it
 //     arrives, a sample every 55, and the samples wait outside the profile's
+//   - each client's first check of a collection is only remembered: it carries movement from before (on a site the
+//     extension watches beside the site's pad, the pad's own last movement; 2026-11-29)
 //   - the confirmation (the gateway calls it after a passkey) moves them in, and the model is built from the pad's four
 //     then the four of ordinary use
 //   - nothing is confirmed early; before the pad's samples a check collects nothing; movement already on file is not
@@ -36,16 +38,16 @@ let PG_URL = "";
 const db = require("../db");
 const mouse = require("../lib/mouse");
 const Database = require("better-sqlite3");
-const { sample, useChecks, samplesOf } = require("./useChecks");
+const { sample, useChecks, collected, FULL } = require("./useChecks");
 
 // ---- the gateway's key set and its assertions (RS256, as lib/identityAssertion.js verifies them)
 const { publicKey, privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
 const JWK = { ...publicKey.export({ format: "jwk" }), kid: "test-key", alg: "RS256", use: "sig" };
 const b64u = (o) => Buffer.from(typeof o === "string" ? o : JSON.stringify(o)).toString("base64url");
-function assertion(sub) {
+function assertion(sub, cfg) {
   const now = Math.floor(Date.now() / 1000);
   const h = b64u({ alg: "RS256", typ: "JWT", kid: "test-key" });
-  const p = b64u({ iss: "gateway", aud: "ca-service", iat: now, exp: now + 300, tenant_id: "t-test", sub });
+  const p = b64u({ iss: "gateway", aud: "ca-service", iat: now, exp: now + 300, tenant_id: "t-test", sub, ...(cfg ? { cfg } : {}) });
   return `${h}.${p}.${crypto.createSign("RSA-SHA256").update(`${h}.${p}`).sign(privateKey).toString("base64url")}`;
 }
 
@@ -143,15 +145,17 @@ async function built(sub, n = 1) {
   assert.equal(st.enrolled, true, `the profile was not built:\n${log.slice(-2000)}`);
   return st;
 }
-// A whole enrolment: the pad, nine checks of ordinary use (220 distinct windows), the confirmation.
+// A whole enrolment: the pad, twelve checks of ordinary use (the first only remembered, then 220 distinct windows),
+// the confirmation.
 async function enrolled(sub) {
   await padDone(sub);
-  const checks = useChecks(`${sub} use`, 9);
+  const checks = useChecks(`${sub} use`, FULL);
   for (const w of checks) assert.equal((await check(sub, w)).status, 200);
   assert.equal((await confirm(sub)).status, 202);
   await built(sub);
-  return samplesOf(checks).samples;
+  return collected(checks).samples;
 }
+const primedKeys = async (sub) => (await rows("SELECT COUNT(*) AS n FROM decision_state WHERE user_id = ? AND key = 'mouse_use_primed'", sub))[0].n;
 
 test("the settings: half of the eight samples from the pad, half from ordinary use", () => {
   assert.equal(mouse.SAMPLES_REQUIRED, 8);
@@ -199,36 +203,45 @@ test("a first enrolment: the pad gives four samples and takes no more", async ()
   assert.equal(st.samplesOnFile, 4);
 });
 
-test("the checks give the other four: each distinct window once, a sample every 55, and they wait for the confirmation", async () => {
+test("the checks give the other four: the first is remembered, then each distinct window once, a sample every 55, and they wait for the confirmation", async () => {
   const sub = 6002;
   await padDone(sub);
-  const checks = useChecks(`${sub} use`, 9);   // 60 windows, then 20 new ones with each check: 220 in all
+  const checks = useChecks(`${sub} use`, FULL);   // 60 windows, then 20 new ones with each check
   const first = await check(sub, checks[0]);
   assert.equal(first.status, 200, JSON.stringify(first.d));
   assert.equal(first.d.checked, false);
   assert.equal(first.d.enrolled, false);
   assert.equal(first.d.learning, true);
   assert.equal(first.d.phase, "use");
-  assert.deepEqual(first.d.use, { added: 1, needed: 4, pendingWindows: 5, sampleWindows: 55 });
+  assert.deepEqual(first.d.use, { added: 0, needed: 4, pendingWindows: 0, sampleWindows: 55 }, "the first check holds movement from before: only remembered");
+  assert.equal(await count("mouse_use_windows", sub, " AND used = 2"), 60);
+  assert.equal(await primedKeys(sub), 1);
+  const second = await check(sub, checks[1]);
+  assert.deepEqual(second.d.use, { added: 0, needed: 4, pendingWindows: 20, sampleWindows: 55 }, "the movement after it is collected");
   // the same check again (a page sends its last windows with every check): nothing new
-  const again = await check(sub, checks[0]);
-  assert.deepEqual(again.d.use, { added: 1, needed: 4, pendingWindows: 5, sampleWindows: 55 });
-  assert.equal(await count("mouse_use_windows", sub), 60);
+  const again = await check(sub, checks[1]);
+  assert.deepEqual(again.d.use, { added: 0, needed: 4, pendingWindows: 20, sampleWindows: 55 });
+  // the first check's windows again: they are never taken
+  await check(sub, checks[0]);
+  assert.equal(await count("mouse_use_windows", sub, " AND used = 0"), 20);
   let d;
-  for (let k = 1; k < 9; k++) d = (await check(sub, checks[k])).d;
+  for (let k = 2; k < FULL; k++) d = (await check(sub, checks[k])).d;
   assert.equal(d.phase, "confirm");
   assert.deepEqual(d.use, { added: 4, needed: 4, pendingWindows: 0, sampleWindows: 55 });
-  assert.equal(await count("mouse_use_windows", sub), 220, "each distinct window once");
+  assert.equal(await count("mouse_use_windows", sub), 60 + 220, "each distinct window once");
   assert.equal(await count("mouse_topup_samples", sub), 4);
   assert.equal(await count("mouse_samples", sub), 4, "they wait outside the profile's samples");
-  // they hold the distinct windows in the order they arrived, 55 to a sample
-  const want = samplesOf(checks).samples;
+  // they hold the distinct windows after the first check, in the order they arrived, 55 to a sample
+  const want = collected(checks).samples;
+  assert.equal(want.length, 4);
   const waiting = await rows("SELECT windows FROM mouse_topup_samples WHERE user_id = ? ORDER BY id", sub);
   waiting.forEach((r, k) => assert.deepEqual(JSON.parse(r.windows), want[k], `sample ${k}`));
+  const firstOnes = new Set(checks[0].map((w) => JSON.stringify(w)));
+  assert.ok(waiting.every((r) => JSON.parse(r.windows).every((w) => !firstOnes.has(JSON.stringify(w)))), "no window of the first check is in a sample");
   // four wait: more movement is not collected
   const more = await check(sub, useChecks(`${sub} more`, 1)[0]);
   assert.equal(more.d.phase, "confirm");
-  assert.equal(await count("mouse_use_windows", sub), 220);
+  assert.equal(await count("mouse_use_windows", sub), 60 + 220);
   await sleep(500);
   assert.equal(trainingsOf(sub).length, 0, "no passkey confirmed them: no model");
   const st = await status(sub);
@@ -244,12 +257,12 @@ test("the confirmation moves them in, and the model is built from the pad's four
   assert.equal(nothing.status, 409, JSON.stringify(nothing.d));
   assert.equal(nothing.d.error, "topup_incomplete");
   assert.deepEqual(nothing.d.topUp, { added: 0, needed: 4 });
-  const checks = useChecks(`${sub} use`, 9);
-  for (let k = 0; k < 5; k++) await check(sub, checks[k]);   // 140 windows: two samples
+  const checks = useChecks(`${sub} use`, FULL);
+  for (let k = 0; k < 7; k++) await check(sub, checks[k]);   // the first remembered, then 120 windows: two samples
   const early = await confirm(sub);
   assert.equal(early.status, 409, JSON.stringify(early.d));
   assert.deepEqual(early.d.topUp, { added: 2, needed: 4 });
-  for (let k = 5; k < 9; k++) await check(sub, checks[k]);
+  for (let k = 7; k < FULL; k++) await check(sub, checks[k]);
 
   const done = await confirm(sub);
   assert.equal(done.status, 202, JSON.stringify(done.d));
@@ -259,11 +272,12 @@ test("the confirmation moves them in, and the model is built from the pad's four
   assert.equal(trainingsOf(sub).length, 1);
   const used = trainingsOf(sub)[0].positiveWindows;
   assert.equal(used.length, 440);
-  const want = [0, 1, 2, 3].map((i) => sample(`${sub} pad ${i}`)).concat(samplesOf(checks).samples);
+  const want = [0, 1, 2, 3].map((i) => sample(`${sub} pad ${i}`)).concat(collected(checks).samples);
   want.forEach((s, k) => assert.deepEqual(used.slice(k * 55, k * 55 + 55), s, `sample ${k} of the model`));
   assert.equal(await count("mouse_samples", sub), 8);
   assert.equal(await count("mouse_topup_samples", sub), 0);
   assert.equal(await count("mouse_use_windows", sub), 0, "the collection is emptied");
+  assert.equal(await primedKeys(sub), 0, "and the next one remembers each client's first check again");
   assert.equal((await rows("SELECT reason FROM training_jobs WHERE user_id = ? AND modality = 'mouse' ORDER BY id DESC LIMIT 1", sub))[0].reason, "enrol");
   // with a model the checks are scored again
   const scored = await check(sub, useChecks(`${sub} after`, 1)[0]);
@@ -278,7 +292,7 @@ test("the confirmation moves them in, and the model is built from the pad's four
 test("a build that failed is queued again by the confirmation (the passkey given again), and by nothing else", async () => {
   const sub = 6012;
   await padDone(sub);
-  for (const w of useChecks(`${sub} use`, 9)) await check(sub, w);
+  for (const w of useChecks(`${sub} use`, FULL)) await check(sub, w);
   failFor.add(sub);
   assert.equal((await confirm(sub)).status, 202);
   let st = {};
@@ -300,7 +314,7 @@ test("a build that failed is queued again by the confirmation (the passkey given
   assert.equal(await count("mouse_samples", sub), 8, "from the same eight samples");
 });
 
-test("two clients on one movement: while the extension feeds, only its windows are collected", async () => {
+test("two clients on one movement: each one's first check is remembered, and while the extension feeds only its windows are collected", async () => {
   const sub = 6013;
   await padDone(sub);
   const feed = (w, client) => call("POST", "/v1/mouse/check", sub, client ? { windows: w, client } : { windows: w });
@@ -309,33 +323,38 @@ test("two clients on one movement: while the extension feeds, only its windows a
   const steps = stream(50 + 10 * 239, `${sub} movement`);
   const bySdk = windowsOf(steps), byExtension = windowsOf(steps.slice(3));
   const page = (w, k) => w.slice(k * 20, k * 20 + 60);
+  const taken = async () => (await count("mouse_use_windows", sub, " AND used = 0")) + (await count("mouse_use_windows", sub, " AND used = 1"));
   let d = (await feed(page(bySdk, 0))).d;
-  assert.deepEqual(d.use, { added: 1, needed: 4, pendingWindows: 5, sampleWindows: 55 }, "the SDK alone: collected");
-  d = (await feed(page(byExtension, 0), "extension")).d;
+  assert.deepEqual(d.use, { added: 0, needed: 4, pendingWindows: 0, sampleWindows: 55 }, "the SDK's first check: remembered");
+  d = (await feed(page(bySdk, 1))).d;
+  assert.deepEqual(d.use, { added: 0, needed: 4, pendingWindows: 20, sampleWindows: 55 }, "the SDK alone: collected after it");
+  // the extension joins: its first check carries the page's last movement, made before (on the demo site, the pad's)
+  d = (await feed(page(byExtension, 1), "extension")).d;
   assert.equal(d.learning, true);
-  const afterSwitch = await count("mouse_use_windows", sub);
-  assert.equal(afterSwitch, 120, "the extension's first windows are taken");
-  assert.equal(d.use.added, 1, "and the sample they made repeats the SDK's movement: it is not kept");
+  assert.equal(await count("mouse_use_windows", sub, " AND used = 2"), 120, "the extension's first check is remembered too");
+  assert.deepEqual(d.use, { added: 0, needed: 4, pendingWindows: 20, sampleWindows: 55 }, "and gives nothing");
   // from here both go on sending: only the extension's windows are taken
-  for (let k = 1; k < 9; k++) {
+  for (let k = 2; k < 6; k++) {
     await feed(page(bySdk, k));
     d = (await feed(page(byExtension, k), "extension")).d;
   }
-  assert.equal(await count("mouse_use_windows", sub), 120 + 8 * 20, "the SDK's windows were not collected meanwhile");
-  const answer = (await feed(page(bySdk, 9))).d;
+  assert.equal(await taken(), 20 + 4 * 20, "the SDK's windows were not collected meanwhile");
+  assert.equal(d.use.added, 1);
+  const answer = (await feed(page(bySdk, 6))).d;
   assert.equal(answer.learning, true, "the SDK's check is still answered, with the count");
   assert.deepEqual(answer.use, d.use);
   // whatever the caller writes, only the boolean-like word "extension" counts, and the gateway sets it
-  await feed(page(bySdk, 10), "Extension");
-  assert.equal(await count("mouse_use_windows", sub), 120 + 8 * 20);
-  // the extension goes quiet (paused, closed): five minutes later the SDK's windows are taken again
+  await feed(page(bySdk, 7), "Extension");
+  assert.equal(await taken(), 20 + 4 * 20);
+  // the extension goes quiet (paused, closed): five minutes later the SDK's windows are taken again, its first check
+  // being remembered already
   await write("UPDATE decision_state SET value = ? WHERE user_id = ? AND key = 'mouse_use_extension'", JSON.stringify({ at: Date.now() - 6 * 60000 }), sub);
-  const before = await count("mouse_use_windows", sub);
   await feed(page(windowsOf(stream(50 + 10 * 79, `${sub} later`)), 0));
-  assert.ok((await count("mouse_use_windows", sub)) > before || (await status(sub)).useAdded === 4, "collected from the SDK again");
-  // a lock forgets the extension too
+  assert.equal(await taken(), 20 + 4 * 20 + 60, "collected from the SDK again");
+  // a lock forgets the extension, and whose first check was remembered
   assert.equal((await call("POST", "/v1/lock/set", sub, {})).status, 200);
   assert.equal((await rows("SELECT COUNT(*) AS n FROM decision_state WHERE user_id = ? AND key = 'mouse_use_extension'", sub))[0].n, 0);
+  assert.equal(await primedKeys(sub), 0);
   assert.equal((await call("POST", "/v1/lock/clear", sub, {})).status, 200);
 });
 
@@ -349,7 +368,9 @@ test("a user with no pad sample confirms nothing", async () => {
 test("movement already on file is not taken as ordinary use", async () => {
   const sub = 6005;
   await padDone(sub);
-  // the page's own recorder still holds the pad's last sample when the pad closes: its first check carries it
+  // a page whose recorder still holds the pad's last sample after its first check: the second one carries it
+  const firstCheck = await check(sub, useChecks(`${sub} first`, 1)[0]);
+  assert.deepEqual(firstCheck.d.use, { added: 0, needed: 4, pendingWindows: 0, sampleWindows: 55 });
   const padWindows = sample(`${sub} pad 3`), fresh = useChecks(`${sub} use`, 1)[0];
   const r = await check(sub, padWindows.concat(fresh.slice(0, 5)));
   assert.equal(r.status, 200, JSON.stringify(r.d));
@@ -361,14 +382,15 @@ test("movement already on file is not taken as ordinary use", async () => {
 test("a lock drops what was collected, and a sample waits an hour at most", async () => {
   const sub = 6006;
   await padDone(sub);
-  const checks = useChecks(`${sub} use`, 9);
-  for (let k = 0; k < 5; k++) await check(sub, checks[k]);
+  const checks = useChecks(`${sub} use`, FULL);
+  for (let k = 0; k < 7; k++) await check(sub, checks[k]);   // the first remembered, then 120 windows
   assert.equal((await status(sub)).useAdded, 2);
-  assert.equal((await status(sub)).usePendingWindows, 30);
+  assert.equal((await status(sub)).usePendingWindows, 10);
   assert.equal((await call("POST", "/v1/lock/set", sub, {})).status, 200);
   assert.equal(await count("mouse_topup_samples", sub), 0, "no movement from around a lock is learned");
   assert.equal(await count("mouse_use_windows", sub), 0);
-  const locked = await check(sub, checks[5]);
+  assert.equal(await primedKeys(sub), 0);
+  const locked = await check(sub, checks[7]);
   assert.equal(locked.status, 423, JSON.stringify(locked.d));
   assert.equal(await count("mouse_use_windows", sub), 0, "a locked account's checks collect nothing");
   assert.equal((await confirm(sub)).status, 423);
@@ -378,9 +400,11 @@ test("a lock drops what was collected, and a sample waits an hour at most", asyn
   assert.equal(st.useAdded, 0);
   assert.equal(await count("mouse_samples", sub), 4, "the pad's samples stay");
 
-  const later = useChecks(`${sub} later`, 9);
-  for (let k = 0; k < 3; k++) await check(sub, later[k]);   // 100 windows: one sample, 45 toward the next
+  const later = useChecks(`${sub} later`, FULL);
+  // after the lock the collection starts over: the first check is remembered again, then 80 windows: one sample
+  for (let k = 0; k < 5; k++) await check(sub, later[k]);
   assert.equal((await status(sub)).useAdded, 1);
+  assert.equal((await status(sub)).usePendingWindows, 25);
   await write("UPDATE mouse_topup_samples SET created_at = ? WHERE user_id = ?", ago(50), sub);
   assert.equal((await status(sub)).useAdded, 1, "fifty minutes: it still waits");
   await write("UPDATE mouse_topup_samples SET created_at = ? WHERE user_id = ?", ago(70), sub);
@@ -409,13 +433,13 @@ test("a trained profile's top-up: opened with the caller's word, it collects fro
   assert.deepEqual(open.d.topUp, { added: 0, needed: 4, pendingWindows: 0, sampleWindows: 55 });
   assert.equal((await status(sub)).topUpOpen, true);
 
-  const checks = useChecks(`${sub} top`, 9);
+  const checks = useChecks(`${sub} top`, FULL);
   const first = await check(sub, checks[0]);
   assert.equal(first.d.checked, true, "the profile goes on judging");
   assert.equal(first.d.isSuspicious, false);
   assert.equal(first.d.topUp.open, true);
-  assert.equal(first.d.topUp.added, 1);
-  assert.equal(first.d.topUp.pendingWindows, 5);
+  assert.equal(first.d.topUp.added, 0, "the first check holds movement from before the passkey: only remembered");
+  assert.equal(first.d.topUp.pendingWindows, 0);
   assert.equal(first.d.topUp.ready, false);
   // a suspicious check gives nothing
   low.add(sub);
@@ -425,7 +449,7 @@ test("a trained profile's top-up: opened with the caller's word, it collects fro
   assert.equal(bad.d.topUp, undefined);
   assert.equal(await count("mouse_use_windows", sub), 60, "its windows were not collected");
   let d;
-  for (let k = 1; k < 9; k++) d = (await check(sub, checks[k])).d;
+  for (let k = 1; k < FULL; k++) d = (await check(sub, checks[k])).d;
   assert.equal(d.topUp.added, 4);
   assert.equal(d.topUp.ready, true);
   assert.equal((await status(sub)).topUpAdded, 4);
@@ -440,7 +464,7 @@ test("a trained profile's top-up: opened with the caller's word, it collects fro
   assert.equal(trainingsOf(sub).length, 2, `the model was not rebuilt:\n${log.slice(-2000)}`);
   // the newest eight in time order: the enrolment's four of ordinary use, then the top-up's four
   const used = trainingsOf(sub)[1].positiveWindows;
-  const want = enrolUse.concat(samplesOf(checks).samples);
+  const want = enrolUse.concat(collected(checks).samples);
   want.forEach((s, k) => assert.deepEqual(used.slice(k * 55, k * 55 + 55), s, `sample ${k} of the rebuilt model`));
   await built(sub, 2);
   assert.equal(await count("mouse_samples", sub), 12);
@@ -461,13 +485,14 @@ test("a top-up opens only for a trained profile, drops what was collected before
   const sub = 6009;
   await enrolled(sub);
   assert.equal((await call("POST", "/v1/mouse/topup/open", sub, {})).status, 200);
-  const checks = useChecks(`${sub} top`, 9);
-  for (let k = 0; k < 3; k++) await check(sub, checks[k]);
+  const checks = useChecks(`${sub} top`, FULL);
+  for (let k = 0; k < 5; k++) await check(sub, checks[k]);   // the first remembered, then 80 windows: one sample
   assert.equal((await status(sub)).topUpAdded, 1);
   // opened again (the passkey given again): it starts from nothing, with movement made after this passkey only
   assert.equal((await call("POST", "/v1/mouse/topup/open", sub, {})).status, 200);
   assert.equal((await status(sub)).topUpAdded, 0);
   assert.equal(await count("mouse_use_windows", sub), 0);
+  assert.equal(await primedKeys(sub), 0, "and the first check after this passkey is remembered again");
   // a locked account opens nothing
   assert.equal((await call("POST", "/v1/lock/set", sub, {})).status, 200);
   assert.equal((await call("POST", "/v1/mouse/topup/open", sub, {})).status, 423);
@@ -475,17 +500,19 @@ test("a top-up opens only for a trained profile, drops what was collected before
   // an hour later it is closed
   await write("UPDATE decision_state SET value = ? WHERE user_id = ? AND key = 'mouse_topup_open'", JSON.stringify({ until: Date.now() - 1000 }), sub);
   assert.equal((await status(sub)).topUpOpen, false);
-  const r = await check(sub, checks[3]);
+  const r = await check(sub, checks[5]);
   assert.equal(r.d.checked, true);
   assert.equal(r.d.topUp, undefined);
   assert.equal(await count("mouse_use_windows", sub), 0);
   // a reset drops everything, the open top-up too
   assert.equal((await call("POST", "/v1/mouse/topup/open", sub, {})).status, 200);
-  await check(sub, checks[4]);
+  await check(sub, checks[6]);
+  assert.equal(await primedKeys(sub), 1);
   assert.equal((await call("POST", "/v1/mouse/reset", sub, {})).status, 200);
   assert.equal(await count("mouse_use_windows", sub), 0);
   assert.equal(await count("mouse_samples", sub), 0);
   assert.equal((await rows("SELECT COUNT(*) AS n FROM decision_state WHERE user_id = ? AND key = 'mouse_topup_open'", sub))[0].n, 0);
+  assert.equal(await primedKeys(sub), 0);
   assert.equal((await status(sub)).phase, "pad");
 });
 
@@ -498,7 +525,7 @@ test("the onboarding answer says where the mouse enrolment stands", async () => 
   assert.equal(ob.mouseEnrolled, false);
   assert.equal(ob.mousePhase, "use");
   assert.deepEqual(ob.mouseUse, { added: 0, needed: 4 });
-  for (const w of useChecks(`${sub} use`, 9)) await check(sub, w);
+  for (const w of useChecks(`${sub} use`, FULL)) await check(sub, w);
   ob = await at();
   assert.equal(ob.mousePhase, "confirm");
   assert.deepEqual(ob.mouseUse, { added: 4, needed: 4 });
@@ -507,6 +534,38 @@ test("the onboarding answer says where the mouse enrolment stands", async () => 
   ob = await at();
   assert.equal(ob.mouseEnrolled, true);
   assert.equal(ob.mousePhase, "enrolled");
+});
+
+test("the answers carry the version of the organisation's settings, and it changes with the console", async () => {
+  const sub = 6014;
+  await padDone(sub);
+  const at = async (method, p, cfg, body) => {
+    const r = await fetch(`${base}${p}`, { method, headers: { "Content-Type": "application/json", "X-Continuum-Identity": assertion(sub, cfg) },
+      body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, d: await r.json() };
+  };
+  const on = { ms: "on", ks: "on", lang: "auto", m: [] }, off = { ms: "off", ks: "on", lang: "auto", m: ["mouse"] }, ar = { ...on, lang: "ar", m: ["panelLanguage"] };
+  const cfgOn = await at("GET", "/v1/keystroke/config", on), cfgOff = await at("GET", "/v1/keystroke/config", off), cfgAr = await at("GET", "/v1/keystroke/config", ar);
+  assert.match(String(cfgOn.d.settingsVersion), /^[\w-]{12}$/);
+  assert.equal((await at("GET", "/v1/keystroke/config", on)).d.settingsVersion, cfgOn.d.settingsVersion, "the same settings, the same version");
+  assert.notEqual(cfgOff.d.settingsVersion, cfgOn.d.settingsVersion, "the mouse turned off: another version");
+  assert.notEqual(cfgAr.d.settingsVersion, cfgOn.d.settingsVersion, "another language: another version");
+  // a check, a status, a sample and the onboarding carry it, and a refusal too
+  const checked = await at("POST", "/v1/mouse/check", on, { windows: useChecks(`${sub} use`, 1)[0] });
+  assert.equal(checked.status, 200, JSON.stringify(checked.d));
+  assert.equal(checked.d.settingsVersion, cfgOn.d.settingsVersion);
+  assert.equal((await at("GET", `/v1/mouse/status/${sub}`, on)).d.settingsVersion, cfgOn.d.settingsVersion);
+  assert.equal((await at("GET", `/v1/users/${sub}/onboarding`, on)).d.settingsVersion, cfgOn.d.settingsVersion);
+  const refused = await at("POST", "/v1/mouse/check", off, { windows: useChecks(`${sub} use`, 1)[0] });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.d.error, "mouse_disabled");
+  assert.equal(refused.d.settingsVersion, cfgOff.d.settingsVersion, "the refusal says which settings refused it");
+  const padRefused = await at("POST", "/v1/mouse/enroll", off, { windows: sample(`${sub} pad 9`) });
+  assert.equal(padRefused.d.error, "mouse_disabled");
+  assert.equal(padRefused.d.settingsVersion, cfgOff.d.settingsVersion);
+  // without an identity: the deployment defaults, and no version (nothing of an organisation's to follow)
+  const plain = await (await fetch(`${base}/v1/keystroke/config`)).json();
+  assert.equal(plain.settingsVersion, undefined);
 });
 
 test("MOUSE_ENROL_USE_SAMPLES=0: the enrolment of eight pad samples, as before", async () => {

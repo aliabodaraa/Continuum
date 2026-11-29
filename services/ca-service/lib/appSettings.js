@@ -92,4 +92,12 @@ function withoutExcludedFields(events, types) {
   return events.filter((e) => !ex.has(String((e && e.fieldType) || "").toLowerCase()));
 }
 
-module.exports = { ENV, forRequest, contributionWaitMs, withoutExcludedFields };
+// A short stamp of the settings that apply to this request (2026-11-29). The answers to the clients' frequent calls
+// carry it (server.js), so a page or the browser extension that read the settings earlier sees at its next call that
+// the organisation changed them in its console, and reads them again: the owner asked for a console change to show
+// everywhere at once.
+function versionFor(req) {
+  return require("crypto").createHash("sha1").update(JSON.stringify(forRequest(req))).digest("base64url").slice(0, 12);
+}
+
+module.exports = { ENV, forRequest, versionFor, contributionWaitMs, withoutExcludedFields };

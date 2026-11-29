@@ -198,6 +198,14 @@ const TOPUP_OPEN_KEY = "mouse_topup_open";
 // never the caller's body.
 const USE_EXTENSION_KEY = "mouse_use_extension";
 const USE_EXTENSION_FIRST_MS = 5 * 60000;
+// The first check a client sends once a collection has started carries that page's last 60 windows, so movement made
+// before this moment: on a site whose pad the browser extension watched too, the pad's own last movement (the owner's
+// first enrolment with this flow, 2026-11-28, on the demo site with the extension: the first of its samples of
+// "ordinary use" moved as the pad does); for a top-up, movement from before its passkey. So each client's first check
+// of a collection is only remembered (`used` 2: its windows are never offered for a sample, now or later) and the
+// movement after it is collected. The site's SDK empties its own recorder at that moment, so for it this costs one
+// check of movement.
+const USE_PRIMED_KEY = "mouse_use_primed";
 async function useSourceAllows(userId, client) {
   const now = Date.now();
   if (client === "extension") { await decisionState.set(userId, USE_EXTENSION_KEY, { at: now }); return true; }
@@ -221,6 +229,7 @@ async function dropCollected(userId) {
   await db.run("DELETE FROM mouse_topup_samples WHERE user_id = ?", userId);
   await db.run("DELETE FROM mouse_use_windows WHERE user_id = ?", userId);
   await decisionState.clear(userId, USE_EXTENSION_KEY);
+  await decisionState.clear(userId, USE_PRIMED_KEY);   // the next collection remembers each client's first check again
 }
 
 const useHash = (w) => crypto.createHash("sha1").update(JSON.stringify(w)).digest("base64");
@@ -236,13 +245,15 @@ async function useSampleOk(userId, sample) {
 }
 // The windows of one check join the user's collection, each distinct window once, in the order they arrive; whenever
 // SAMPLE_WINDOWS of them are there a sample is cut and waits with the others. A check carries the page's last windows,
-// so most of them were seen with the check before: `hash` keeps them out. Two checks of one user handled at once cut
-// no window twice (the transaction: SQLite's single writer, an advisory lock per user on PostgreSQL).
+// so most of them were seen with the check before: `hash` keeps them out. A client's first check of the collection is
+// only remembered (USE_PRIMED_KEY). Two checks of one user handled at once cut no window twice (the transaction:
+// SQLite's single writer, an advisory lock per user on PostgreSQL).
 // Returns { added, needed, pendingWindows, sampleWindows }: the samples waiting, and how far the next one is.
 async function collectUse(userId, windows, needed, client) {
   let waiting = (await topUpWaiting(userId)).length;
   if (waiting >= needed) return { added: needed, needed, pendingWindows: 0, sampleWindows: SAMPLE_WINDOWS };
-  const taken = await useSourceAllows(userId, client);
+  const who = client === "extension" ? "extension" : "sdk";
+  const taken = await useSourceAllows(userId, who);
   const fresh = new Map();
   for (const w of taken ? windows || [] : []) {
     if (!Array.isArray(w) || w.length !== MOUSE_WINDOW_SIZE) continue;
@@ -250,10 +261,16 @@ async function collectUse(userId, windows, needed, client) {
     if (!fresh.has(k)) fresh.set(k, w);
   }
   if (fresh.size) {
+    let used = 0;
+    const primed = (await decisionState.get(userId, USE_PRIMED_KEY, null)) || {};
+    if (!primed[who]) {
+      used = 2;
+      await decisionState.set(userId, USE_PRIMED_KEY, { ...primed, [who]: Date.now() });
+    }
     const keys = [...fresh.keys()];
     const have = new Set((await db.all(`SELECT hash FROM mouse_use_windows WHERE user_id = ? AND hash IN (${keys.map(() => "?").join(",")})`, userId, ...keys)).map((r) => r.hash));
     for (const [k, w] of fresh) {
-      if (!have.has(k)) await db.run("INSERT INTO mouse_use_windows (user_id, hash, win) VALUES (?, ?, ?) ON CONFLICT (user_id, hash) DO NOTHING", userId, k, JSON.stringify(w));
+      if (!have.has(k)) await db.run("INSERT INTO mouse_use_windows (user_id, hash, win, used) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, hash) DO NOTHING", userId, k, JSON.stringify(w), used);
     }
   }
   let pending = 0;

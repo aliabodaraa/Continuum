@@ -108,9 +108,17 @@ representation, its Table I; Experiment A found no richer representation measura
   test days close together, Balabit recorded over remote desktop.
   How it works: after the pad's fourth sample ca-service answers the user's checks, which no model can score yet, by
   collecting their windows (`lib/mouse.js` `collectUse`, table `mouse_use_windows`): each distinct window once, in the
-  order it arrives, a sample cut every 55, as the comparison cut them. Replayed through this code with the real model
+  order it arrives, a sample cut every 55, as the comparison cut them. Each client's first check of a collection is
+  only remembered (since 29 Nov): it carries the page's last 60 windows, movement from before. In the owner's first
+  enrolment with this flow (28 Nov, the demo site with the extension) that check held the pad's own last movement, and
+  the first sample of "ordinary use" moved as the pad does (median step 4.1 px and 15% of steps under 2 px, like the
+  pad's 4.0-5.8 px and 15-21%; the other three 5.8-6.1 px and 4-6%). Replayed through this code with the real model
   service (`services/ca-service/scripts/replay_enrol_use.js`), his checks of 23 and 24 Nov gave the same 220 windows
-  and the same thresholds as the comparison (0.3393 and 0.3601, difference 0). The four samples wait in `mouse_topup_samples`, an hour at most, and reach the profile
+  and the same thresholds as the comparison (0.3393 and 0.3601, difference 0) before that rule; with it the samples
+  begin after the first check and the thresholds are 0.4243 and 0.3624. The comparison run with the same change
+  (`analysis/phase7/run_onesit_skipfirst.py`, `artifacts/phase7/onesit_skipfirst_result.*`) still finds both mixed
+  profiles acceptable: 1 request in 11.5 min of his other days and none in 4.6 min, against the profile M's 6 and 4,
+  and 87-88% of the SapiMouse impostors caught, raw and scaled. The four samples wait in `mouse_topup_samples`, an hour at most, and reach the profile
   only through the confirmation, which the gateway calls with the step-up token of a passkey: the user's word that the
   movement was his. A lock drops what was collected and waits (`lib/lock.js`). Two clients of one user on the same
   movement (a site's own SDK and the browser extension on that site) would give it twice, a few steps apart, so while

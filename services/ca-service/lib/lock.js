@@ -15,7 +15,8 @@ async function setLocked(userId) {
   // may not have been the user's, and the passkey that lifts it proves who is there afterwards, not who moved before.
   await db.run("DELETE FROM mouse_topup_samples WHERE user_id = ?", userId);
   await db.run("DELETE FROM mouse_use_windows WHERE user_id = ?", userId);
-  await db.run("DELETE FROM decision_state WHERE user_id = ? AND key = 'mouse_use_extension'", userId);
+  // and the collection's own state: which client feeds it, and whose first check was remembered (lib/mouse.js)
+  await db.run("DELETE FROM decision_state WHERE user_id = ? AND key IN ('mouse_use_extension', 'mouse_use_primed')", userId);
 }
 
 async function clearLocked(userId) {

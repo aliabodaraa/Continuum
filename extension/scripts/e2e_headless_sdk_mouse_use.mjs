@@ -18,6 +18,12 @@
 //   F. the reset from the "+ train" window brings the pad back
 //   G. Arabic: the card and the windows show no English
 //   H. for the extension's enrolment page: Continuum.mouseEnrolment() and confirmMouseSamples()
+//   I. the organisation turns the mouse off in its console: a page open at that moment says so at its next check (no
+//      switch, no "+") and sends nothing more; a page opened with it off says so from the start; a pad open at that
+//      moment closes; Arabic
+//   J. a console change reaches an open page at once, with no reload: the mouse on again (when the page comes back into
+//      view), the language (at the next check), the colours (on a page left alone, within ten seconds), the mouse off
+//      again (at once, with no check)
 // The old order of things (a server that takes eight pad samples) is checked by e2e_headless_sdk_mouse.mjs.
 //
 //   node extension/scripts/e2e_headless_sdk_mouse_use.mjs [screenshot dir]     (GUARD_FILE=<path> tests another copy of guard.js)
@@ -42,6 +48,8 @@ const fresh = (over) => ({ pad: 0, useAdded: 0, distinct: 0, seen: new Set(), en
   checks: 0, scored: 0, verifies: 0, confirms: [], topUps: [], topUpOpen: false, topUpAdded: 0, committed: 0, resets: 0, locked: false, lockAtCheck: 0, locks: 0,
   onboardingMode: "lazy", ...over });
 const phase = () => (state.enrolled ? "enrolled" : state.training ? "training" : state.pad < 4 ? "pad" : state.useAdded >= 4 ? "confirm" : "use");
+// the version of the organisation's settings: changes with the console's choices
+const settingsVersion = () => [state.orgMouse || "on", look.lang, look.theme].join("|");
 // the server's collection: each distinct window once, a sample every 55
 function collect(windows, key) {
   for (const w of windows || []) { const k = JSON.stringify(w); if (!state.seen.has(k)) { state.seen.add(k); state.distinct++; } }
@@ -53,8 +61,11 @@ function api(p, method, body) {
   if (p === "/v1/sdk/onboarding") return { passkey: true, keystroke: true, keystrokeTraining: false, mouse: state.enrolled, mousePhase: phase(), mouseUse: { added: state.useAdded, needed: 4 } };
   if (p === "/v1/sdk/lock/status") return { locked: state.locked };
   if (p === "/v1/sdk/keystroke/config") return { windowSize: 50, windowStride: 10, recentWindowCount: 20, sampleWindowCount: 20, sampleFloorWindows: 3,
-    checkMinTextChars: 80, adaptiveEnabled: false, panel: "show", keystroke: "off", mouse: "on", onboardingMode: state.onboardingMode, excludeFieldTypes: ["hidden"],
-    panelLanguage: look.lang, panelTheme: look.theme, managed: ["panelLanguage", "panelTheme", "onboarding"] };
+    checkMinTextChars: 80, adaptiveEnabled: false, panel: "show", keystroke: "off", mouse: state.orgMouse === "off" ? "off" : "on", onboardingMode: state.onboardingMode,
+    excludeFieldTypes: ["hidden"], panelLanguage: look.lang, panelTheme: look.theme,
+    managed: ["panelLanguage", "panelTheme", "onboarding"].concat(state.orgMouse ? ["mouse"] : []) };   // the console's choices
+  // the organisation turned the mouse off in its console: ca-service refuses every mouse route (server.js channelOn)
+  const mouseRefused = { __status: 409, ok: false, checked: false, error: "mouse_disabled", note: "mouse protection is turned off for this organisation" };
   if (p === "/v1/sdk/keystroke/status") return { trained: true, adaptiveEnabled: false };
   if (p === "/v1/sdk/mouse/status") {
     state.statusPolls++;
@@ -68,6 +79,7 @@ function api(p, method, body) {
   if (p === "/v1/sdk/passkey/auth/complete") { state.verifies++; state.locked = false; return { verified: true, stepUpToken: "step-" + state.verifies }; }
   if (p === "/v1/sdk/mouse/enroll") {
     state.enrolls.push({ windows: body.windows || [], topUpToken: body.topUpToken || null });
+    if (state.orgMouse === "off") return { ...mouseRefused };
     if (state.enrolled) return { __status: 409, ok: false, error: "already_enrolled" };
     if (state.pad >= 4) return { __status: 409, ok: false, error: "pad_full", phase: phase(), padSamples: 4, use: { added: state.useAdded, needed: 4 } };
     state.pad++;
@@ -76,6 +88,7 @@ function api(p, method, body) {
   }
   if (p === "/v1/sdk/mouse/check") {
     state.checks++;
+    if (state.orgMouse === "off") return { ...mouseRefused };
     if (state.locked) return { __status: 423, ok: false, checked: true, locked: true, warmup: false, isSuspicious: true, requiresPasskeyChallenge: true };
     if (state.lockAtCheck && state.checks >= state.lockAtCheck) {   // the server locks the account (the other channel, say): what was collected is dropped
       state.lockAtCheck = 0; state.locked = true; state.locks++; dropCollected();
@@ -152,8 +165,9 @@ async function shot(s, name) {
 }
 
 const token = "x." + Buffer.from(JSON.stringify({ sub: "mouse-test-user" })).toString("base64url") + ".y";
+// data-mouse="optional" as on the demo site's pages: the console's choice overrides it only when it is "managed"
 const html = `<!doctype html><meta charset="utf-8"><title>mouse test</title><body style="height:2000px"><p>An organisation's page.</p>
-  <script src="/guard.js" data-site-key="SK_MOUSE_TEST" data-session="${token}"></script>`;
+  <script src="/guard.js" data-site-key="SK_MOUSE_TEST" data-session="${token}" data-mouse="optional"></script>`;
 
 let pos = { x: 640, y: 450 }, seed = 1;
 const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
@@ -232,6 +246,9 @@ try {
     let body = {}; try { body = request.postData ? JSON.parse(request.postData) : {}; } catch { /* not JSON */ }
     const out = api(url.pathname, request.method, body) || {}, code = out.__status || 200;
     delete out.__status;
+    // as ca-service since 2026-11-29: the settings, the checks, the samples and the statuses carry the version of the
+    // organisation's settings they were made with
+    if (/^\/v1\/sdk\/(keystroke\/(config|check|status)|mouse\/(check|enroll|status))$/.test(url.pathname)) out.settingsVersion = settingsVersion();
     reply(code, "application/json", JSON.stringify(out));
   });
   await send("Fetch.enable", { patterns: [{ urlPattern: GW + "/__mouse_test.html*" }, { urlPattern: GW + "/guard.js*" }, { urlPattern: GW + "/js/*" },
@@ -461,6 +478,95 @@ try {
   ok("…confirmMouseSamples() opens the window, and its callback fires once the model is built", winH && cbH && state.enrolled && goneH, `window ${winH}, callback ${cbH}, closed ${goneH}`);
   await load();
   ok("…and with the pad still to do it says so", JSON.parse((await ev(s, "JSON.stringify(window.Continuum.mouseEnrolment())")) || "{}").phase === "pad");
+
+  // ---- I. the organisation turns the mouse off in its console (owner, 2026-11-29: the panel went on looking as if the
+  //      mouse were watched)
+  const ROW_M = `(() => { const r = ${SH}; if (!r) return null; const rows = r.querySelectorAll('.row'); const m = rows[rows.length - 1]; if (!m) return null;
+    const shown = (e) => !!e && getComputedStyle(e).display !== 'none';
+    return { text: m.querySelector('.st').textContent, cls: m.className, sw: shown(m.querySelector('.tgl')), add: shown(m.querySelector('.add')) }; })()`;
+  const rowM = () => ev(s, ROW_M);
+  const isOff = (r) => !!r && /off for this site|متوقف لهذا الموقع/.test(r.text) && / mut/.test(r.cls) && !r.sw && !r.add;
+  const panelShot = async (name) => {
+    const r = await ev(s, `(() => { const p = (${SH}).querySelector('.panel'); if (!p) return null; const b = p.getBoundingClientRect(); return { x: b.left - 6, y: b.top - 6, width: b.width + 12, height: b.height + 12 }; })()`);
+    const p = await send("Page.captureScreenshot", r ? { format: "png", clip: { ...r, scale: 2 } } : { format: "png" }, s);
+    if (p && p.data) fs.writeFileSync(path.join(SHOTS, name + ".png"), Buffer.from(p.data, "base64"));
+  };
+  // while a page is open: its next check is refused (mouse_disabled), and from then the panel says the mouse is off
+  await load({ pad: 8, enrolled: true });
+  for (let i = 0; i < 4 && state.scored === 0; i++) {
+    if ((await ev(s, `(${MSW}).getAttribute('aria-checked')`)) !== "true") await ev(s, `(${MSW}).click(), true`);
+    await move(s, 1300);
+    await sleep(1800);
+  }
+  const beforeI = await rowM();
+  await panelShot("en-panel-org-mouse-on");
+  state.orgMouse = "off";   // the console's switch
+  const refusedI = await moveUntilChecked(s, state.checks);
+  await sleep(600);
+  const afterI = await rowM();
+  await panelShot("en-panel-org-mouse-off-live");
+  const c1 = state.checks;
+  await move(s, 1600); await sleep(1800);
+  ok("I. the organisation turns the mouse off while the page is open: at its next check the panel says the mouse is off, with no switch and no \"+\"",
+    state.scored > 0 && !!beforeI && beforeI.sw && beforeI.add && !/off/.test(beforeI.text) && refusedI > 0 && isOff(afterI),
+    `before ${JSON.stringify(beforeI)}; after ${JSON.stringify(afterI)}`);
+  ok("…and sends no more checks", state.checks === c1, `${state.checks - c1} sent after`);
+  ok("…without changing the user's own choice on the switch", (await ev(s, "localStorage.getItem('continuumGuardMouse')")) === "1");
+  // a page opened with it off: so from the start, and nothing is sent
+  await load({ pad: 8, enrolled: true, orgMouse: "off" });
+  const loadI = await rowM();
+  await move(s, 1600); await sleep(1800);
+  ok("…a page opened with it off says so from the start and sends nothing", isOff(loadI) && state.checks === 0, `${JSON.stringify(loadI)}; ${state.checks} checks`);
+  await panelShot("en-panel-org-mouse-off-load");
+  // the pad open at that moment: its sample is refused, the pad closes and the panel says so
+  await load();
+  const padI = await openPad();
+  state.orgMouse = "off";
+  await work(s, 1, 40);
+  await sleep(600);
+  ok("…a pad open at that moment closes at its next sample, and the panel says the mouse is off", padI && state.enrolls.length >= 1 && !(await wiz(s)) && isOff(await rowM()),
+    `${state.enrolls.length} sent; window ${JSON.stringify(await wiz(s))}; row ${JSON.stringify(await rowM())}`);
+  // in Arabic
+  look = { lang: "ar", theme: "light" };
+  await load({ pad: 8, enrolled: true, orgMouse: "off" });
+  const arI = await rowM();
+  ok("…in Arabic too", isOff(arI) && !latin(arI.text), JSON.stringify(arI));
+  await panelShot("ar-panel-org-mouse-off");
+  look = { lang: "en", theme: "light" };
+
+  // ---- J. a console change reaches an open page at once, with no reload (owner, 2026-11-29)
+  // the mouse turned on again: the page follows when it comes back into view (a focus, here)
+  await ev(s, "localStorage.setItem('continuumGuardMouse', '1'), true");
+  await load({ pad: 8, enrolled: true, orgMouse: "off" });
+  const offJ = await rowM();
+  state.orgMouse = undefined;
+  await ev(s, "window.dispatchEvent(new Event('focus')), true");
+  await waitFor(s, `(() => { const r = ${ROW_M}; return !!r && !/off for this site/.test(r.text) && r.sw; })()`, 5000);
+  const onJ = await rowM();
+  const cJ = state.checks;
+  const sentJ = await moveUntilChecked(s, cJ);
+  ok("J. the organisation turns the mouse on again: an open page follows at once, without a reload, and checks again",
+    isOff(offJ) && !!onJ && !isOff(onJ) && onJ.sw && onJ.add && sentJ > 0, `before ${JSON.stringify(offJ)}; after ${JSON.stringify(onJ)}; ${sentJ} checks`);
+  await panelShot("en-panel-org-mouse-on-again");
+  // a change made while the mouse is watched reaches the page at its next check: here the panel's language
+  look = { lang: "ar", theme: "light" };
+  const cJ2 = state.checks;
+  await moveUntilChecked(s, cJ2);
+  const arJ = await waitFor(s, `(() => { const r = ${ROW_M}; return !!r && /الفأرة/.test(r.text); })()`, 5000);
+  ok("…a change made while the mouse is watched reaches the page at its next check (the language here)", arJ && !latin((await rowM()).text), JSON.stringify(await rowM()));
+  // on a page left alone (no check, no focus), within ten seconds: the colours here
+  look = { lang: "ar", theme: "dark" };
+  const darkJ = await waitFor(s, `(${SH}).querySelector('.cg').getAttribute('data-theme') === 'dark'`, 13000);
+  ok("…and on a page left alone, within ten seconds (the colours here)", darkJ, String(await ev(s, `(${SH}).querySelector('.cg').getAttribute('data-theme')`)));
+  await panelShot("ar-dark-panel-followed-the-console");
+  // the mouse turned off again while watched, then the page reloaded: still off; no stale state
+  look = { lang: "en", theme: "light" };
+  state.orgMouse = "off";
+  await ev(s, "window.dispatchEvent(new Event('focus')), true");
+  const offJ2 = await waitFor(s, `(() => { const r = ${ROW_M}; return !!r && /off for this site/.test(r.text) && !r.sw; })()`, 5000);
+  const cJ3 = state.checks;
+  await move(s, 1600); await sleep(1800);
+  ok("…turned off again in the console: the page shows it at once (no check needed) and sends nothing", offJ2 && state.checks === cJ3, `${state.checks - cJ3} checks; ${JSON.stringify(await rowM())}`);
 
   ok("no script error on the page in the whole run", errors.length === 0, errors.slice(0, 3).join(" | "));
 } catch (e) {

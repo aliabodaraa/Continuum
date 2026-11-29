@@ -20,13 +20,19 @@ function useChecks(seed, count, step = 20) {
   const w = windowsOf(stream(50 + 10 * (59 + step * count), seed));
   return Array.from({ length: count }, (_, k) => w.slice(k * step, k * step + 60));
 }
-// The distinct windows a list of checks carries, in the order they arrive, cut into samples of 55.
-function samplesOf(checks) {
-  const seen = new Set(), all = [];
+// The distinct windows a list of checks carries, in the order they arrive, cut into samples of 55. `seen`: windows
+// that are not taken.
+function samplesOf(checks, seen = new Set()) {
+  const all = [];
   for (const c of checks) for (const w of c) { const k = JSON.stringify(w); if (!seen.has(k)) { seen.add(k); all.push(w); } }
   const out = [];
   for (let i = 0; i + 55 <= all.length; i += 55) out.push(all.slice(i, i + 55));
   return { samples: out, distinct: all.length };
 }
+// What the service collects from one client's checks (lib/mouse.js collectUse): the first check is only remembered (it
+// carries movement from before the collection started), then the distinct windows of the others that it did not carry.
+const collected = (checks) => samplesOf(checks.slice(1), new Set((checks[0] || []).map((w) => JSON.stringify(w))));
+// Checks for a whole collection: the first, remembered, then 11 with 20 new windows each, 220 in all (four samples).
+const FULL = 12;
 
-module.exports = { stream, windowsOf, sample, useChecks, samplesOf };
+module.exports = { stream, windowsOf, sample, useChecks, samplesOf, collected, FULL };

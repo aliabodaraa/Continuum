@@ -265,6 +265,17 @@ app.use((req, res, next) => {
   }
   next();
 });
+// The answers to the clients' frequent calls (the settings, the checks, the statuses, the samples, the onboarding)
+// carry the version of the caller's organisation settings (lib/appSettings.js versionFor): a page or the extension that
+// sees another version than the one it read reads the settings again, so a console change shows at once (2026-11-29).
+const SETTINGS_VERSIONED = /^\/v1\/(keystroke\/(config|check|enroll|contribute|status\/[^/]+)|mouse\/(check|enroll|status\/[^/]+)|users\/[^/]+\/onboarding)$/;
+app.use((req, res, next) => {
+  if (!SETTINGS_VERSIONED.test(req.path)) return next();
+  const json = res.json.bind(res);
+  res.json = (body) => json(req.identity && body && typeof body === "object" && !Array.isArray(body) && body.settingsVersion === undefined
+    ? { ...body, settingsVersion: appSettings.versionFor(req) } : body);
+  next();
+});
 
 // IDENTITY COMES ONLY FROM THE VERIFIED GATEWAY ASSERTION.
 //
