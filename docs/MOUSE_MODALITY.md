@@ -166,6 +166,44 @@ representation, its Table I; Experiment A found no richer representation measura
   moves show what the tasks ask for (14 samples each): 68% sideways, 24% slanted, 7% up or down and 127 px up and
   down a window before; 45%, 38%, 18% and 195 px now. The test holds the sideways share to 62% at most. Not measured:
   a person's samples on the new pad.
+- The whole pad and the range of the user's movement (2026-11-29). The owner: the pad has room and its tasks do not
+  use it (numbers to click close together, words set one under the other); and his pad samples of 28-29 Nov were finer
+  and slower than his ordinary use (median step 4.0-5.8 px against 5.4-6.1, 15-21% of the steps under 2 px against
+  5-12.5%, 90th percentile 18 px against 13-22). The pad (`sdk/guard.js` `mouseTasks`) now has ten kinds: a ring after
+  ISO/TS 9241-411's multi-directional tapping task (Soukoreff & MacKenzie 2004, Int. J. Human-Computer Studies 61),
+  five or seven circles evenly round a circle clicked across it, its size and the circles' size changing from ring to
+  ring; dots one at a time anywhere on the pad, as in SapiMouse's click game; cards dragged a middling or long way in
+  any direction; and the page-like tasks, each begun a chosen way from the pointer, the numbers spread over the pad and
+  the texts mostly in wide lines (a list one time in four). What comes next is chosen from what the user did: every
+  movement between two presses or releases of the button on the pad is counted by direction (eight) and distance
+  (under 150 px, 150-400, 400 or more), and the next targets go where that count is furthest below the mix wanted, in
+  the parts of the pad used least so far. The mix: every direction, each side as its opposite, a little more across
+  than up and down (37 / 37 / 26% of the movements across / slanted / up or down, so that the steps come out near his
+  real use's 41 / 35 / 24; every direction alike gave the robot's steps 35 / 43 / 22); short / middling / long 20 / 45
+  / 35%, a long way that does not fit the pad in a direction (up and down a laptop's pad of about 400 px) counted as
+  middling; round targets small / middling / large 10 / 45 / 45%; six words of text to follow (fine, slow steps, which
+  small targets and long reading give, were what his samples had too many of). As built, this mix came from a switch on
+  the pointer's pace: 30 / 45 / 25%, smaller targets and nine words until more than 15% of the steps on the pad were
+  slower than 300 px/s (about 2 px a step at the owner's 150 or so events a second). The robot turned it on in every run
+  (47% of its steps), so the numbers below are this mix; with the switch off the same robot gave 32 / 53 / 15% and a
+  median of 255 px. The switch was not kept (2026-11-29): its thresholds come from one laptop and no one's samples on
+  this pad, and a pad cannot know a new user's ordinary pace before it has seen it, so a user who always moves slowly
+  (a touchpad) would be asked for movements unlike their own use. The mix is the same for everyone. Rounds still hold
+  every kind once, the next kind drawn with more weight where its movements are missing; recording, the 55 windows
+  and four tasks a sample needs and the skip are unchanged. The test's robot now moves as a person does in its timing
+  (Fitts' law, a bell-shaped speed, a correction at the end; `extension/scripts/lib/pad-robot.mjs`), paced at a
+  mouse's rate for the measurement (it reached 45 events a second, so its step sizes are not a person's). On a stage of
+  880 x 395 px (the test's 1280 x 900 window), 14 samples each, the pad of 25 Nov then this one: movements between clicks
+  short / middling / long 39 / 50 / 11% then 23 / 53 / 24%, median 178 then 297 px; right 16 and left 22% then 19 and
+  18%, up-left 6 then 9% (every direction now 8-19%, each within 2 points of its opposite); the middle 90% of the
+  presses across 74% x 73% of the pad then 82% x 81%; steps' median 5.0 then 6.0 px, 90th percentile 17.5 then 22.4 px,
+  25 px or more 4 then 8%; their directions as the model sees them 42 / 35 / 23 then 39 / 38 / 24, and 174 then 222 px
+  up and down a window. On a stage of 1208 x 617 px (a 1920 x 1080 window, `PAD_WINDOW=1920,1080`): short / middling /
+  long 34 / 42 / 24% then 22 / 43 / 35%, median 189 then 290 px; the presses across 75% x 79% then 82% x 80%; steps'
+  median 6.0 then 7.1 px; directions as the model sees them 40 / 38 / 21 then 36 / 39 / 25. So the long share is set
+  by the pad's size as much as by the tasks: on the laptop-sized pad a long way fits only across or slanted.
+  `e2e_headless_sdk_mouse.mjs` holds the first set (`PAD_MEASURE_ONLY=1` measures another copy of guard.js with
+  `GUARD_FILE`). Not measured: a person's samples on this pad.
 - More samples for a trained profile (2026-11-25, "Add samples" on the trained screen). The first enrolment stays in
   one session (the owner's decision), and what a one-sitting profile lacks can be added on another day: the passkey,
   then four samples, then the passkey again (2026-11-26), and the model is rebuilt from the newest eight samples,

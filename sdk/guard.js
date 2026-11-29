@@ -385,10 +385,16 @@
     ".diag{font-size:11.5px;color:var(--faint);margin:6px 0 10px;font-variant-numeric:tabular-nums}",
     ".samplecount{font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:8px}.samplecount b{color:var(--acc)}",
     ".pad{position:relative;overflow:hidden;height:260px;margin-bottom:12px;border-radius:16px;border:2px dashed color-mix(in srgb,var(--acc) 40%,transparent);background:radial-gradient(120% 120% at 50% 0%,var(--accw),transparent 70%),var(--card2);display:flex;align-items:center;justify-content:center;text-align:center;color:var(--acc);font-weight:700}",
-    // the target jumps (no glide): how the user moves to it is what the mouse model learns
+    // the target jumps (no glide): how the user moves to it is what the mouse model learns. Since 2026-11-29 the task sets
+    // its size, 14 to 48 px across (mouseTasks tsize).
     ".pt{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:radial-gradient(circle at 35% 30%,var(--acc2),var(--acc));box-shadow:0 0 0 6px var(--accw),0 8px 18px -6px var(--acc);cursor:pointer;animation:cg-pt 1.2s ease-in-out infinite}",
     ".pt::after{content:'';position:absolute;inset:-6px;border-radius:50%;border:2px solid var(--acc);animation:cg-ring 1.6s ease-out infinite}",
-    ".pt.sm{width:16px;height:16px;margin:-8px 0 0 -8px;box-shadow:0 0 0 5px var(--accw),0 6px 14px -6px var(--acc)}",
+    // the ring's circles (2026-11-29): the one to click next is filled and pulses, the others are outlined, the clicked
+    // ones green; a little round each one also counts as a hit, as the dot's ring does
+    ".tk-rt{position:absolute;border-radius:50%;border:2px solid color-mix(in srgb,var(--acc) 65%,var(--line2));background:var(--card);transition:background .2s,border-color .2s,box-shadow .2s}",
+    ".tk-rt::before{content:'';position:absolute;inset:-6px;border-radius:50%}",
+    ".tk-rt.next{border-color:var(--acc);background:radial-gradient(circle at 35% 30%,var(--acc2),var(--acc));box-shadow:0 0 0 6px var(--accw),0 8px 18px -6px var(--acc);cursor:pointer;animation:cg-pt 1.2s ease-in-out infinite}",
+    ".tk-rt.done{border-color:var(--ok);background:var(--okw);box-shadow:none;animation:none}",
     // ---- the enrolment tasks (mouseTasks): a line that says what to do, and a stage the task is drawn on ----
     ".pad.tasks{display:block;text-align:start;color:var(--text);font-weight:500;-webkit-user-select:none;user-select:none}",
     ".tk-top{position:absolute;top:0;inset-inline:0;z-index:3;display:flex;align-items:center;gap:10px;padding:10px 14px;pointer-events:none}",
@@ -1338,7 +1344,42 @@
   // times as wide as high (the CSS, ".card.wide"). The test's robot, whose straight moves show what the tasks ask for,
   // went from 68% sideways and 7% up or down to 45% and 18% (docs/MOUSE_MODALITY.md). A person's samples on this pad
   // are not measured yet.
-  // Each task marks its start with data-tk-a and its end with data-tk-b (the headless test reads them).
+  // 2026-11-29: the whole pad, and the whole range of the user's movement. The owner: the pad has room and the tasks do
+  // not use it (numbers to click close to each other, words set one under the other). His samples from it on 28-29 Nov
+  // were finer and slower than his ordinary use: median step 4.0-5.8 px against 5.4-6.1, 15-21% of the steps under 2 px
+  // against 5-12.5% (90th percentile 18 px against 13-22). So the tasks now spread over the whole pad, and what comes
+  // next is chosen from what the user has done on it, toward the mix of ordinary use: mostly middling movements, a share
+  // of long fast ones, some short and exact ones, and every direction, a little more across than up and down. Not the
+  // most effort: the dot of September, which asked for long fast hops only, was as far from ordinary use on the other
+  // side.
+  //   - A ring: ISO/TS 9241-411's multi-directional tapping task (ISO 9241-9 before it), the standard test of pointing
+  //     devices (Soukoreff & MacKenzie 2004, Int. J. Human-Computer Studies 61, 751-789). An odd number of circles
+  //     evenly round a circle, each clicked in turn, always the one across from the last, so the movements cross the ring
+  //     and their direction turns all the way round at one distance. Its size (the distance) and the circles' size (how
+  //     exactly they are hit) change from ring to ring; a large ring has five circles and a smaller one seven, so a ring
+  //     asks for about as much movement as another task.
+  //   - Dots one at a time anywhere on the pad, as in the click game SapiMouse recorded (Antal, Fejer & Buza, IEEE SACI
+  //     2021; the data the model's feature extractor was trained on), each where its hop fills what is missing, of a
+  //     chosen size.
+  //   - Long drags: a card into a box a middling or long way off, in any direction (not only above or below).
+  //   - The page-like tasks as before (numbers in order, a word, a phrase, a slider, a seek bar, following a text, a menu),
+  //     each begun a chosen way from the pointer; the numbers spread over the pad, the texts mostly in wide lines.
+  //   - What the user did steers what comes next: every movement between two presses or releases of the button on the
+  //     pad is counted by direction (eight) and distance (three, PAD_BANDS), and the next targets go where that count is
+  //     furthest below the mix wanted (PAD_BAND_SHARE), in the parts of the pad used least so far. The targets are mostly
+  //     middling and large, and the text to follow is short.
+  // Tasks still come in rounds of every kind (a sample holds several kinds; the threshold is leave-one-sample-out), the
+  // next kind drawn with more weight where its movements are missing. Recording is unchanged.
+  // The test's robot, which now moves as a person does in its timing (Fitts' law and a bell-shaped speed), measured
+  // the pad of 25 Nov and then this one (14 samples each, a stage of 880 x 395 px, extension/scripts/
+  // e2e_headless_sdk_mouse.mjs): movements between clicks short / middling / long 39 / 50 / 11% then 23 / 53 / 24%
+  // (median 178 then 297 px); right 16 and left 22% then 19 and 18%, up-left 6% then 9% (now every direction 8% or more,
+  // each as its opposite); the middle 90% of the presses across 74% x 73% of the pad then 82% x 81%; its steps' median
+  // 5.0 then 6.0 px, 90th percentile 17.5 then 22.4 px, and as the model sees their directions 42 / 35 / 23 then
+  // 39 / 38 / 24 (sideways / slanted / up or down; the owner's real use 41 / 35 / 24). A person's samples on this pad
+  // are not measured yet.
+  // Each task marks its start with data-tk-a, its end with data-tk-b and what is to be clicked next with data-tk-next
+  // (the headless test reads them).
   var TASK_TEXTS = [
     "The quiet river carries small boats past the old stone bridge every morning before the market opens.",
     "A good map shows the high mountains, the long roads and the small villages that lie between them.",
@@ -1349,10 +1390,30 @@
   ];
   var TASK_MENU = ["Open", "Rename", "Share", "Download", "Move", "Archive"];
   var SHAKE = [{ transform: "translateX(0)" }, { transform: "translateX(-5px)" }, { transform: "translateX(5px)" }, { transform: "translateX(-3px)" }, { transform: "translateX(0)" }];
+  // The mix the pad steers to (2026-11-29). A movement is the straight way between two presses or releases of the button
+  // on the pad, 24 px or more: one of PAD_SECTORS directions (every 45 degrees from the right, counter-clockwise as seen)
+  // and one of three distances, short (under PAD_BANDS[0] px), middling and long (PAD_BANDS[1] px or more).
+  // The directions are wanted in the shares PAD_DIR_SHARE: every one of them, each side alike, a little more across than
+  // up and down as in ordinary use (the owner's real use of 25 Nov: 41% of the steps sideways, 35% slanted, 24% up or
+  // down), the movements a little less sideways than that because the steps of a movement come out a few points more
+  // sideways than the movement itself (the test's robot: 4). Every direction alike gave the robot's steps 35 / 43 / 22.
+  // The distances are wanted in the shares PAD_BAND_SHARE: mostly middling, as between the controls of a page, a good
+  // share of long ones (across the screen, to its edges) and short exact ones. The round targets are small, middling or
+  // large in the shares PAD_SIZE_SHARE, and the text to follow is PAD_LINE_WORDS words: the owner's samples of 28-29 Nov
+  // had too many fine, slow steps (15-21% under 2 px against 5-12.5% in his use), which small targets and long reading
+  // give. As built, this mix came from a switch on the pointer's pace (30 / 45 / 25 and more small targets until more
+  // than 15% of the pad's steps were slower than 300 px/s); the test's robot always turned it on (47% of its steps), so
+  // every number measured was this mix. A switch whose thresholds come from one laptop, and which cannot know a new
+  // user's ordinary pace before it has seen it, is not kept: the mix is the same for everyone.
+  // The pad is counted in PAD_GRID parts (columns, rows) for where the targets have been.
+  var PAD_SECTORS = 8, PAD_DIR_SHARE = [0.185, 0.0925, 0.13, 0.0925, 0.185, 0.0925, 0.13, 0.0925], PAD_BANDS = [150, 400], PAD_BAND_SHARE = [0.2, 0.45, 0.35];
+  var PAD_SIZE_SHARE = [0.1, 0.45, 0.45], PAD_LINE_WORDS = 6, PAD_GRID = [6, 4];
   function mouseTasks(pad) {
-    var KINDS = ["dots", "chips", "word", "phrase", "slider", "seek", "line", "menu", "drop"], TASKS = {};
-    var bag = [], kind = "", seq = 0, done = 0, stopped = false, offs = [], timers = [], shown = {}, flip = Math.random() < 0.5;
-    var px = null, py = null;   // the pointer inside the stage: the next target is put a chosen distance from it
+    var KINDS = ["ring", "dots", "chips", "drop", "slider", "seek", "word", "phrase", "line", "menu"], TASKS = {};
+    // the distances a kind's own movements mostly have (its first, from wherever the pointer is, can have any)
+    var FIT = { ring: [1, 2], dots: [0, 1, 2], chips: [0, 1], drop: [1, 2], slider: [1], seek: [1], word: [0], phrase: [0], line: [0], menu: [0] };
+    var bag = [], kind = "", seq = 0, done = 0, stopped = false, offs = [], timers = [], shown = {};
+    var px = null, py = null;   // the pointer inside the stage: the next target is put a chosen way from it
     pad.classList.add("tasks");
     pad.innerHTML = '<div class="tk-top"><span class="tk-ic"></span><span class="tk-say" aria-live="polite"></span><span class="tk-n"></span></div>'
       + '<div class="tk-stage"></div><button type="button" class="tk-skip">' + h("Skip this task") + "</button>";
@@ -1368,11 +1429,87 @@
     function add(cls, text) { var n = el("div", cls, text); stage.appendChild(n); return n; }
     function local(e) { var r = stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
     function mid(node) { var r = node.getBoundingClientRect(), s = stage.getBoundingClientRect(); return { x: r.left + r.width / 2 - s.left, y: r.top + r.height / 2 - s.top }; }
+    function disc(node, d) { var r = Math.round(d / 2); node.style.width = node.style.height = 2 * r + "px"; node.style.margin = -r + "px 0 0 " + -r + "px"; }   // a round target d px across
     function pips() { var s = ""; for (var i = 0; i < MOUSE_TASKS_PER_SAMPLE; i++) s += "<i" + (i < done ? ' class="on"' : "") + "></i>"; nEl.innerHTML = s; }
     function say(key, icon, vars) {
       sayEl.textContent = t(key, vars); icEl.innerHTML = svg(icon);
       play(sayEl, [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" });
     }
+
+    // ---- what the user has done on this pad, which the next tasks fill (2026-11-29) ----
+    // cells: the movements made, by direction and distance; tent: those the task on screen is about to ask for (counted
+    // while it is laid out, so that its own targets spread); visits: the targets put in each part of the pad.
+    var cells = [], tent = [], nCells = 0, nTent = 0, visits = [], anchor = null, held = null;
+    for (var ci = 0; ci < PAD_SECTORS * 3; ci++) { cells.push(0); tent.push(0); }
+    for (var vi = 0; vi < PAD_GRID[0] * PAD_GRID[1]; vi++) visits.push(0);
+    // 0 is to the right, then every 45 degrees round as seen on the screen: 2 up, 4 left, 6 down
+    function sector(dx, dy) { return Math.floor(((Math.atan2(-dy, dx) + 2.125 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI / PAD_SECTORS)) % PAD_SECTORS; }
+    function band(d) { return d < PAD_BANDS[0] ? 0 : d < PAD_BANDS[1] ? 1 : 2; }
+    function wanted() { return PAD_BAND_SHARE; }
+    // A long way that hardly fits the stage in a direction gives its share to the middling way in that direction: up and
+    // down a pad of about 400 px (a laptop's), the longest way at any angle of the direction is a quarter short of a long
+    // way and its margins, and only a ring as tall as the pad could give it.
+    function fits(sec) {
+      var s = size(), most = 0;
+      for (var e = -2; e <= 2; e++) {
+        var a = (sec + e / 5) * 2 * Math.PI / PAD_SECTORS, c = Math.abs(Math.cos(a)), n = Math.abs(Math.sin(a));
+        most = Math.max(most, Math.min(c > 1e-6 ? (s.w - 48) / c : 1e9, n > 1e-6 ? (s.h - 48) / n : 1e9));
+      }
+      return most >= PAD_BANDS[1] * 1.25;
+    }
+    // How far a cell of direction and distance is below its share: 1 when it is empty, 0 at its share or above. Four
+    // movements of the wanted mix are counted in from the start, so one or two movements do not steer the first tasks.
+    function gap(sec, b, want) {
+      var long = fits(sec), w = (b === 1 && !long ? want[1] + want[2] : b === 2 && !long ? 0 : want[b]) * PAD_DIR_SHARE[sec];
+      if (!w) return 0;
+      var k = sec * 3 + b, share = (cells[k] + tent[k] + 4 * w) / (nCells + nTent + 4);
+      return Math.max(0, w - share) / w;
+    }
+    // how much a distance band is missing, over all directions (0 to 1)
+    function bandGap(b, want) { var g = 0; for (var k = 0; k < PAD_SECTORS; k++) g += PAD_DIR_SHARE[k] * gap(k, b, want); return g; }
+    function draw(weights) { var r = Math.random() * weights.reduce(function (x, y) { return x + y; }, 0), j = 0; while (j < weights.length - 1 && r >= weights[j]) { r -= weights[j]; j++; } return j; }
+    function count(list, a, b) {
+      var dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+      if (d < 24) return;   // a click, a double click
+      list[sector(dx, dy) * 3 + band(d)]++;
+      if (list === cells) nCells++; else nTent++;
+    }
+    function plan(a, b) { if (a) count(tent, a, b); }
+    function part(p) {
+      var s = size(), c = Math.floor(p.x / Math.max(1, s.w) * PAD_GRID[0]), r = Math.floor(p.y / Math.max(1, s.h) * PAD_GRID[1]);
+      return Math.max(0, Math.min(PAD_GRID[1] - 1, r)) * PAD_GRID[0] + Math.max(0, Math.min(PAD_GRID[0] - 1, c));
+    }
+    function visit(p) { visits[part(p)]++; }
+    function fresh(p) { return 1 / (1 + visits[part(p)]); }
+    function here() { return px == null ? null : { x: px, y: py }; }
+    // A spot for a target a chosen way from `from` (the pointer, or the target before), inside the stage o.m px from its
+    // edges and o.gap px from the spots in o.avoid. Of 48 drawn in every direction and in the allowed distance bands
+    // (o.bands, short ones from o.min px; a band drawn the more often the more it is missing, since a long way often does
+    // not fit the pad from where the pointer is), the one whose movement fills the emptiest cell, in a part of the pad
+    // used least so far. (Until 2026-11-29 the hops had fixed shares of distance, and four chips sat within 120 px.)
+    function aim(from, o) {
+      o = o || {};
+      var s = size(), m = o.m || 24, bands = o.bands || [0, 1, 2], want = wanted(), best = null, top = -1;
+      var f = from || { x: s.w / 2, y: s.h / 2 }, reach = Math.hypot(Math.max(f.x, s.w - f.x), Math.max(f.y, s.h - f.y));
+      var bw = bands.map(function (b) { return 0.25 + bandGap(b, want); });
+      for (var i = 0; i < 48; i++) {
+        var b = bands[draw(bw)], lo = b ? PAD_BANDS[b - 1] : o.min || 60, hi = Math.min(b < 2 ? PAD_BANDS[b] : reach, o.max || 1e9);
+        if (hi <= lo) continue;
+        var sec = Math.floor(Math.random() * PAD_SECTORS), a = (sec + rnd(-0.5, 0.5)) * 2 * Math.PI / PAD_SECTORS, d = rnd(lo, hi);
+        var p = { x: f.x + d * Math.cos(a), y: f.y - d * Math.sin(a) };
+        if (p.x < m || p.x > s.w - m || p.y < m || p.y > s.h - m) continue;
+        if (o.avoid && o.avoid.some(function (q) { return Math.hypot(q.x - p.x, q.y - p.y) < (o.gap || 50); })) continue;
+        var sc = (from ? gap(sec, b, want) : 0) + 0.4 * fresh(p) + 0.15 * Math.random();
+        if (sc > top) { top = sc; best = p; }
+      }
+      return best || { x: rnd(m, Math.max(m, s.w - m)), y: rnd(m, Math.max(m, s.h - m)) };   // a stage too small for any band
+    }
+    // How large a round target is, px across: small, middling or large, in the shares PAD_SIZE_SHARE.
+    function tsize() {
+      var r = Math.random();
+      return r < PAD_SIZE_SHARE[0] ? rnd(14, 18) : r < PAD_SIZE_SHARE[0] + PAD_SIZE_SHARE[1] ? rnd(24, 30) : rnd(38, 48);
+    }
+
     // The task is done: a tick where it ended, then the next one.
     function finish(x, y) {
       clear();
@@ -1384,50 +1521,43 @@
     function next() {
       if (stopped) return;
       clear(); stage.innerHTML = "";
-      if (!bag.length) {   // a new round: every kind once, in a new order, and never the same kind twice in a row
-        bag = KINDS.slice();
-        for (var i = bag.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = bag[i]; bag[i] = bag[j]; bag[j] = x; }
-        if (bag[bag.length - 1] === kind) bag.unshift(bag.pop());
+      for (var z = 0; z < tent.length; z++) tent[z] = 0;   // the last task's plan is done, or was skipped
+      nTent = 0;
+      if (!bag.length) bag = KINDS.slice();   // a new round: every kind once
+      // the next kind: drawn from those the round has left, with more weight for one whose own movements are missing
+      // most, and never the kind just done (unless it is all the round has left)
+      var want = wanted(), wts = [];
+      for (var i = 0; i < bag.length; i++) {
+        var f = FIT[bag[i]], g = 0;
+        for (var b = 0; b < f.length; b++) g += bandGap(f[b], want);
+        wts.push(bag[i] === kind && bag.length > 1 ? 0 : 1 + 2 * g / f.length);
       }
-      kind = bag.pop();
+      kind = bag.splice(draw(wts), 1)[0];
       shown[kind] = (shown[kind] || 0) + 1;
       stage.setAttribute("data-kind", kind); stage.setAttribute("data-seq", String(++seq));
       TASKS[kind]();
       later(function () { skipEl.style.display = "block"; }, MOUSE_TASK_SKIP_MS);
     }
-    // A spot some way from the pointer, inside the stage (m px from its edges). Short, medium and long hops in fixed
-    // shares: a spot drawn uniformly in a wide pad is 400 px away on average, and every hop then looks like the last
-    // one. The direction is drawn first (sideways, slanted, up or down) and a hop too long for it is shortened to fit:
-    // drawn again until it fitted, as before, the hops of a low, wide stage all ran sideways.
-    function hop(m) {
-      var s = size(), mx = Math.min(m, s.w / 2), my = Math.min(m, s.h / 2);
-      var cx = Math.max(mx, Math.min(s.w - mx, px == null ? s.w / 2 : px)), cy = Math.max(my, Math.min(s.h - my, py == null ? s.h / 2 : py));
-      var best = null;
-      for (var i = 0; i < 12; i++) {
-        var r = Math.random(), d = r < 0.4 ? rnd(60, 150) : r < 0.75 ? rnd(150, 330) : rnd(330, Math.max(340, Math.max(s.w, s.h) * 0.8));
-        var k = Math.random(), a = (k < 0.25 ? rnd(0, 20) : k < 0.6 ? rnd(25, 65) : rnd(70, 90)) * Math.PI / 180;
-        var ux = (Math.random() < 0.5 ? -1 : 1) * Math.cos(a), uy = (Math.random() < 0.5 ? -1 : 1) * Math.sin(a);
-        // the room the stage leaves in that direction
-        var room = Math.min(ux > 0 ? (s.w - mx - cx) / ux : ux < 0 ? (mx - cx) / ux : 1e9, uy > 0 ? (s.h - my - cy) / uy : uy < 0 ? (my - cy) / uy : 1e9);
-        var len = Math.max(0, Math.min(d, room)), p = { x: cx + ux * len, y: cy + uy * len, len: len };
-        if (len >= Math.min(d, 60)) return p;
-        if (!best || len > best.len) best = p;
-      }
-      return best;
-    }
-    // A short text, one <span> a word, somewhere on the stage: a block of three to six lines, or (half the time) a
-    // list, one word a line. Following or selecting a list goes down, a wide line only across, and a pad whose every
-    // text was one wide line taught sideways movement alone.
-    function passage() {
-      var s = size(), words = t(pick(TASK_TEXTS)).split(/\s+/), box = add("tk-text"), widest = Math.max(180, s.w - 40);
-      var list = Math.random() < 0.5 && s.h >= 300, width = Math.min(rnd(230, 470), widest);
-      if (list) { words = words.slice(0, Math.max(5, Math.min(9, Math.floor((s.h - 60) / 36)))); box.classList.add("col"); }   // as many lines as the stage takes
-      else box.style.width = width + "px";
+    // A short text, one <span> a word: lines across a good part of the pad, or (one time in four, on a tall pad) a list,
+    // one word a line. (Until 2026-11-29 half were lists: the owner saw the pad's words set one under the other.)
+    // o.words: at most so many words.
+    function passage(o) {
+      var s = size(), words = t(pick(TASK_TEXTS)).split(/\s+/), box = add("tk-text"), widest = Math.max(200, s.w - 40);
+      var list = Math.random() < 0.25 && s.h >= 340;
+      if (o && o.words) words = words.slice(0, o.words);
+      if (list) { words = words.slice(0, Math.max(5, Math.min(8, Math.floor((s.h - 60) / 36)))); box.classList.add("col"); }   // as many lines as the stage takes
+      else box.style.width = Math.round(Math.min(widest, Math.max(260, s.w * rnd(0.35, 0.8)))) + "px";
       var spans = words.map(function (w) { var sp = el("span", "tk-w", w); box.appendChild(sp); box.appendChild(document.createTextNode(" ")); return sp; });
-      if (list) width = box.offsetWidth;
-      for (var g = 0; !list && g < 12 && box.offsetHeight > s.h - 44 && width < widest; g++) { width = Math.min(widest, width + 70); box.style.width = width + "px"; }   // a low stage: wider, fewer lines
-      at(box, rnd(16, Math.max(16, s.w - width - 16)), rnd(8, Math.max(8, s.h - box.offsetHeight - 30)));
+      for (var g = 0; !list && g < 12 && box.offsetHeight > s.h - 40 && box.offsetWidth < widest; g++) box.style.width = Math.min(widest, box.offsetWidth + 70) + "px";   // a low stage: wider, fewer lines
       return { box: box, spans: spans };
+    }
+    // Where a word is in its text (its middle, from the text's corner), and the text placed so that its word i is at
+    // `spot`, as near as the stage allows.
+    function inText(sp) { return { x: sp.offsetLeft + sp.offsetWidth / 2, y: sp.offsetTop + sp.offsetHeight / 2 }; }
+    function lay(p, i, spot) {
+      var s = size(), o = inText(p.spans[i]);
+      at(p.box, Math.max(8, Math.min(s.w - p.box.offsetWidth - 8, spot.x - o.x)), Math.max(6, Math.min(s.h - p.box.offsetHeight - 28, spot.y - o.y)));
+      visit(mid(p.spans[i]));
     }
     // The word under a point of the page, else the nearest one within `reach` px (a line apart counts four times).
     function wordAt(spans, x, y, reach) {
@@ -1456,26 +1586,62 @@
       later(function () { g.remove(); }, 3200);
     }
 
-    // 1. Three dots, each a chosen distance from the pointer; some of them small.
+    // 1. The ring. Its size: long movements while those are missing more than middling ones (if the pad has room), else
+    // middling. Where it goes, how it is turned, which circle comes first and which way round: of 40 drawn, the one whose
+    // movements fill the emptiest cells, over the least used part of the pad.
+    TASKS.ring = function () {
+      say("Click the highlighted circle each time", "target");
+      var s = size(), want = wanted(), w = tsize(), edge = w / 2 + 12, room = Math.min(s.w, s.h) - 2 * edge;
+      var D = room < PAD_BANDS[1] + 40 ? Math.max(120, room) : bandGap(2, want) >= bandGap(1, want) ? rnd(Math.max(PAD_BANDS[1] + 20, room * 0.7), room) : rnd(PAD_BANDS[0] + 60, PAD_BANDS[1] - 10);
+      var n = D >= 300 ? 5 : 7, R = D / 2, hop = (n + 1) / 2, from = here(), best = null, top = -1;
+      for (var i = 0; i < 40; i++) {
+        var c = { x: rnd(R + edge, Math.max(R + edge, s.w - R - edge)), y: rnd(R + edge, Math.max(R + edge, s.h - R - edge)) };
+        var turn = rnd(0, 2 * Math.PI), first = Math.floor(Math.random() * n), way = Math.random() < 0.5 ? 1 : -1, ps = [], run = [];
+        for (var j = 0; j < n; j++) { var a = turn + 2 * Math.PI * j / n; ps.push({ x: c.x + R * Math.cos(a), y: c.y - R * Math.sin(a) }); }
+        for (var q = 0; q < n; q++) run.push((((first + way * q * hop) % n) + n) % n);   // each circle once, across from the last
+        var sc = 0.3 * fresh(c) + 0.1 * Math.random(), prev = from;
+        for (q = 0; q < n; q++) {
+          var p = ps[run[q]];
+          if (prev) { var dx = p.x - prev.x, dy = p.y - prev.y, d = Math.hypot(dx, dy); if (d >= 24) sc += gap(sector(dx, dy), band(d), want) / n; }
+          prev = p;
+        }
+        if (sc > top) { top = sc; best = { ps: ps, run: run }; }
+      }
+      var pts = best.ps, order = best.run, step = 0, before = from;
+      order.forEach(function (idx) { plan(before, pts[idx]); before = pts[idx]; visit(pts[idx]); });
+      var dots = pts.map(function (p) { var d = add("tk-rt"); disc(d, w); at(d, p.x, p.y); return d; });
+      dots[order[0]].setAttribute("data-tk-a", ""); dots[order[n - 1]].setAttribute("data-tk-b", "");
+      function light() {
+        dots.forEach(function (d, idx) {
+          var now = step < n && idx === order[step];
+          d.classList.toggle("next", now);
+          if (now) d.setAttribute("data-tk-next", ""); else d.removeAttribute("data-tk-next");
+        });
+      }
+      dots.forEach(function (d, idx) {
+        on(d, "mousedown", function (e) {
+          if (step >= n || idx !== order[step]) return;
+          d.classList.add("done"); step += 1; light();
+          if (step >= n) { var m = local(e); finish(m.x, m.y); }
+        });
+      });
+      light();
+    };
+    // 2. Dots one at a time, anywhere on the pad: each a chosen way from where the last was clicked, of a chosen size.
     TASKS.dots = function () {
       say("Click the dot", "target");
-      var hits = 0, dot = add("pt");
-      function place() { dot.className = "pt" + (Math.random() < 0.4 ? " sm" : ""); var p = hop(24); at(dot, p.x, p.y); }
-      on(dot, "mousedown", function (e) { hits += 1; var q = local(e); if (hits >= 3) { dot.remove(); finish(q.x, q.y); } else place(); });
-      place();
+      var hits = 0, total = Math.random() < 0.5 ? 3 : 4, dot = add("pt");
+      dot.setAttribute("data-tk-next", "");
+      function place(from) { var w = tsize(), p = aim(from, { m: w / 2 + 12 }); disc(dot, w); at(dot, p.x, p.y); visit(p); }
+      on(dot, "mousedown", function (e) { hits += 1; var q = local(e); if (hits >= total) { dot.remove(); finish(q.x, q.y); } else place(q); });
+      place(here());
     };
-    // 2. Four numbered chips close together, clicked in order: short, exact hops.
+    // 3. Four numbered chips, shown at once and clicked in order as a row of controls is: each a short or middling way
+    // from the one before, in a direction that is missing.
     TASKS.chips = function () {
       say("Click the numbers in order", "target");
-      var c = hop(140), pts = [], chips = [], want = 0;
-      for (var i = 0; i < 4; i++) {
-        var p = null;
-        for (var k = 0; k < 40 && !p; k++) {
-          var a = rnd(0, 2 * Math.PI), d = rnd(20, 118), q = { x: c.x + d * Math.cos(a), y: c.y + d * Math.sin(a) };
-          if (pts.every(function (o) { return Math.hypot(o.x - q.x, o.y - q.y) >= 48; })) p = q;
-        }
-        pts.push(p || { x: c.x + (i - 1.5) * 52, y: c.y });
-      }
+      var pts = [], chips = [], want = 0, prev = here();
+      for (var i = 0; i < 4; i++) { var p = aim(prev, { m: 30, bands: i ? [0, 1] : [0, 1, 2], min: 80, avoid: pts, gap: 60 }); plan(prev, p); visit(p); pts.push(p); prev = p; }
       pts.forEach(function (p, i) {
         var chip = add("tk-chip" + (i === 0 ? " next" : ""), String(i + 1)); at(chip, p.x, p.y); chips.push(chip);
         on(chip, "mousedown", function (e) {
@@ -1485,55 +1651,54 @@
         });
       });
     };
-    // 3. Double-click one word of a text.
-    TASKS.word = function () {
-      say("Double-click the highlighted word", "text");
-      var p = passage(), cands = [];
-      p.spans.forEach(function (sp, i) { if (sp.textContent.length >= 4) cands.push(i); });
-      var want = pick(cands.length ? cands : [0]), target = p.spans[want];
-      target.classList.add("mark"); target.setAttribute("data-tk-a", "");
-      on(stage, "dblclick", function (e) {
-        var i = wordAt(p.spans, e.clientX, e.clientY, 0);
-        if (i === want) { target.className = "tk-w sel"; var q = mid(target); finish(q.x, q.y - 30); }
-        else if (i >= 0) play(p.spans[i], SHAKE, { duration: 300 });
+    // 4. Drag a card into a box a middling or long way off, in any direction.
+    TASKS.drop = function () {
+      say("Drag the card into the box", "move");
+      var from = here(), a = aim(from, { m: 50 }), b = aim(a, { m: 72, bands: [1, 2] });
+      plan(from, a); plan(a, b); visit(a); visit(b);
+      var zone = add("tk-zone", t("Drop here")); at(zone, b.x, b.y); zone.setAttribute("data-tk-b", "");
+      var card = add("tk-card", t("File")); at(card, a.x, a.y); card.setAttribute("data-tk-a", "");
+      var drag = false, ox = 0, oy = 0;
+      function inZone(x, y) { return Math.abs(x - b.x) <= 60 && Math.abs(y - b.y) <= 43; }
+      on(card, "mousedown", function (e) { var q = local(e); drag = true; ox = q.x - a.x; oy = q.y - a.y; card.classList.add("drag"); e.preventDefault(); });
+      on(window, "mousemove", function (e) { if (!drag) return; var q = local(e); at(card, q.x - ox, q.y - oy); zone.classList.toggle("over", inZone(q.x - ox, q.y - oy)); });
+      on(window, "mouseup", function (e) {
+        if (!drag) return;
+        drag = false; card.classList.remove("drag");
+        var q = local(e);
+        if (inZone(q.x - ox, q.y - oy)) { at(card, b.x, b.y); finish(b.x, b.y - 58); } else { at(card, a.x, a.y); zone.classList.remove("over"); }
       });
-      hintTap(target);
-    };
-    // 4. Select three to five words by dragging over them, as a text selection is made (drawn here, so it looks and
-    // behaves the same in every browser and inside the shadow root).
-    TASKS.phrase = function () {
-      say("Select the highlighted words by dragging over them", "text");
-      var p = passage(), n = p.spans.length, len = Math.min(n, 3 + Math.floor(Math.random() * 3)), from = Math.floor(Math.random() * (n - len + 1)), to = from + len - 1;
-      for (var i = from; i <= to; i++) p.spans[i].classList.add("mark");
-      p.spans[from].setAttribute("data-tk-a", ""); p.spans[to].setAttribute("data-tk-b", "");
-      var anchor = -1, focus = -1;
-      function paint() {
-        var lo = Math.min(anchor, focus), hi = Math.max(anchor, focus);
-        p.spans.forEach(function (sp, k) { sp.classList.toggle("sel", anchor >= 0 && k >= lo && k <= hi); });
-      }
-      on(stage, "mousedown", function (e) { var k = wordAt(p.spans, e.clientX, e.clientY, 30); if (k < 0) return; anchor = focus = k; paint(); e.preventDefault(); });
-      on(window, "mousemove", function (e) { if (anchor < 0) return; var k = wordAt(p.spans, e.clientX, e.clientY, 1e9); if (k >= 0 && k !== focus) { focus = k; paint(); } });
-      on(window, "mouseup", function () {
-        if (anchor < 0) return;
-        var lo = Math.min(anchor, focus), hi = Math.max(anchor, focus), dragged = lo !== hi;
-        // the words asked for, and at most one more at either end
-        if (lo >= from - 1 && lo <= from && hi >= to && hi <= to + 1) { var q = mid(p.spans[to]); finish(q.x, q.y - 30); return; }
-        anchor = focus = -1; paint();
-        if (dragged) play(p.box, SHAKE, { duration: 320 });
-      });
-      hintDrag(p.spans[from], p.spans[to]);
+      hintDrag(card, zone);
     };
     // 5 and 6. A bar with a mark: drag its handle to the mark, or click the thin bar at the mark (the seek bar of a
-    // recording, a scroll bar). Each lies across one time and stands upright the next.
+    // recording, a scroll bar). It lies across or stands upright, whichever way is missing more, about as long as the pad
+    // allows; the slider's way from the handle to the mark is the distance and the side missing most, and the bar is put
+    // so that its handle (the seek bar: its mark) is a chosen way from the pointer.
     function bar(seek) {
       say(seek ? "Click the bar exactly at the mark" : "Drag the handle to the mark", "slider");
-      flip = !flip;
-      var s = size(), vert = flip && s.h >= 260, len = vert ? Math.min(420, s.h - 90) : Math.min(520, Math.max(200, s.w * 0.5));
+      var s = size(), want = wanted(), across = 0, upright = 0;
+      for (var g = 0; g < 3; g++) { across += gap(0, g, want) + gap(4, g, want); upright += gap(2, g, want) + gap(6, g, want); }
+      var vert = s.h >= 260 && (upright > across || (upright === across && Math.random() < 0.5));
+      var len = Math.round(Math.max(180, Math.min(vert ? 560 : 820, ((vert ? s.h : s.w) - 70) * rnd(0.55, 0.92))));
+      var a = rnd(0.04, 0.96), b = rnd(0.06, 0.94);   // the handle and the mark, as parts of the bar
+      if (!seek) {
+        var best = null, top = -1;
+        for (var i = 0; i < 24; i++) {
+          var d = rnd(Math.min(70, len * 0.3), len * 0.92), fa = rnd(0.04, Math.max(0.05, 0.96 - d / len)), fb = Math.min(0.96, fa + d / len);
+          if (Math.random() < 0.5) { var sw = fa; fa = fb; fb = sw; }
+          var sc = gap(vert ? (fb > fa ? 6 : 2) : (fb > fa ? 0 : 4), band(Math.abs(fb - fa) * len), want) + 0.15 * Math.random();
+          if (sc > top) { top = sc; best = [fa, fb]; }
+        }
+        a = best[0]; b = best[1];
+      }
+      var f0 = seek ? b : a, spot = aim(here(), { m: 30 });
+      var x0 = Math.max(24, Math.min(s.w - (vert ? 24 : len + 24), vert ? spot.x : spot.x - f0 * len));
+      var y0 = Math.max(16, Math.min(s.h - (vert ? len + 16 : 24), vert ? spot.y - f0 * len : spot.y));
       var track = add("tk-track" + (vert ? " v" : "") + (seek ? " seek" : ""));
-      at(track, vert ? rnd(60, Math.max(60, s.w - 60)) : rnd(30, Math.max(30, s.w - len - 30)), vert ? rnd(30, Math.max(30, s.h - len - 40)) : rnd(50, Math.max(50, s.h - 50)));
-      track.style[vert ? "height" : "width"] = len + "px";
-      var a = rnd(0.04, 0.96), b = rnd(0.04, 0.96);
-      for (var i = 0; i < 40 && Math.abs(b - a) * len < Math.min(110, len * 0.4); i++) b = rnd(0.04, 0.96);
+      at(track, x0, y0); track.style[vert ? "height" : "width"] = len + "px";
+      function onBar(f) { return { x: x0 + (vert ? 3 : f * len), y: y0 + (vert ? f * len : 3) }; }
+      if (!seek) plan(onBar(a), onBar(b));
+      visit(onBar(f0));
       var mark = el("div", "tk-mark"), knob = el("div", "tk-knob"), pos = a;
       track.appendChild(mark); track.appendChild(knob);
       function put(node, f) { node.style[vert ? "top" : "left"] = Math.round(f * len) + "px"; }
@@ -1553,10 +1718,61 @@
     }
     TASKS.slider = function () { bar(false); };
     TASKS.seek = function () { bar(true); };
-    // 7. Follow a text with the pointer, word by word, as some people do while they read.
+    // 7. Double-click one word of a text, the text put so that the word is a chosen way from the pointer.
+    TASKS.word = function () {
+      say("Double-click the highlighted word", "text");
+      var p = passage(), cands = [];
+      p.spans.forEach(function (sp, i) { if (sp.textContent.length >= 4) cands.push(i); });
+      var want = pick(cands.length ? cands : [0]), target = p.spans[want];
+      lay(p, want, aim(here(), { m: 30 }));
+      target.classList.add("mark"); target.setAttribute("data-tk-a", "");
+      on(stage, "dblclick", function (e) {
+        var i = wordAt(p.spans, e.clientX, e.clientY, 0);
+        if (i === want) { target.className = "tk-w sel"; var q = mid(target); finish(q.x, q.y - 30); }
+        else if (i >= 0) play(p.spans[i], SHAKE, { duration: 300 });
+      });
+      hintTap(target);
+    };
+    // 8. Select three to five words by dragging over them, as a text selection is made (drawn here, so it looks and
+    // behaves the same in every browser and inside the shadow root). Which words: of every run of three to five, the one
+    // whose drag fills the emptiest cell (on one line it runs across, over a line's end it slants, down a list it goes
+    // down).
+    TASKS.phrase = function () {
+      say("Select the highlighted words by dragging over them", "text");
+      var p = passage(), n = p.spans.length, want = wanted(), best = [0, Math.min(n, 3) - 1], top = -1;
+      for (var len = 3; len <= Math.min(5, n); len++) for (var i0 = 0; i0 + len <= n; i0++) {
+        var u = inText(p.spans[i0]), v = inText(p.spans[i0 + len - 1]), dx = v.x - u.x, dy = v.y - u.y, d = Math.hypot(dx, dy);
+        var sc = (d >= 24 ? gap(sector(dx, dy), band(d), want) : 0) + 0.25 * Math.random();
+        if (sc > top) { top = sc; best = [i0, i0 + len - 1]; }
+      }
+      var from = best[0], to = best[1];
+      lay(p, from, aim(here(), { m: 30 }));
+      plan(inText(p.spans[from]), inText(p.spans[to]));
+      for (var i = from; i <= to; i++) p.spans[i].classList.add("mark");
+      p.spans[from].setAttribute("data-tk-a", ""); p.spans[to].setAttribute("data-tk-b", "");
+      var anchorW = -1, focus = -1;
+      function paint() {
+        var lo = Math.min(anchorW, focus), hi = Math.max(anchorW, focus);
+        p.spans.forEach(function (sp, k) { sp.classList.toggle("sel", anchorW >= 0 && k >= lo && k <= hi); });
+      }
+      on(stage, "mousedown", function (e) { var k = wordAt(p.spans, e.clientX, e.clientY, 30); if (k < 0) return; anchorW = focus = k; paint(); e.preventDefault(); });
+      on(window, "mousemove", function (e) { if (anchorW < 0) return; var k = wordAt(p.spans, e.clientX, e.clientY, 1e9); if (k >= 0 && k !== focus) { focus = k; paint(); } });
+      on(window, "mouseup", function () {
+        if (anchorW < 0) return;
+        var lo = Math.min(anchorW, focus), hi = Math.max(anchorW, focus), dragged = lo !== hi;
+        // the words asked for, and at most one more at either end
+        if (lo >= from - 1 && lo <= from && hi >= to && hi <= to + 1) { var q = mid(p.spans[to]); finish(q.x, q.y - 30); return; }
+        anchorW = focus = -1; paint();
+        if (dragged) play(p.box, SHAKE, { duration: 320 });
+      });
+      hintDrag(p.spans[from], p.spans[to]);
+    };
+    // 9. Follow a text with the pointer, word by word, as some people do while they read: a short one (PAD_LINE_WORDS
+    // words), begun a chosen way from the pointer.
     TASKS.line = function () {
       say("Move the pointer along the text, word by word", "text");
-      var p = passage(), reached = 0;
+      var p = passage({ words: PAD_LINE_WORDS }), reached = 0;
+      lay(p, 0, aim(here(), { m: 30 }));
       p.spans[0].setAttribute("data-tk-a", ""); p.spans[p.spans.length - 1].setAttribute("data-tk-b", "");
       function cur() { p.spans.forEach(function (sp, k) { sp.classList.toggle("cur", k === reached); }); }
       on(stage, "mousemove", function (e) {
@@ -1564,19 +1780,24 @@
         if (k < reached || k > reached + 2) return;   // in order; a short word may be passed over
         for (var j = reached; j <= k; j++) p.spans[j].classList.add("lit");
         reached = k + 1;
-        if (reached >= p.spans.length) { var q = mid(p.spans[k]); finish(q.x, q.y - 30); } else cur();
+        if (reached >= p.spans.length) { var q = mid(p.spans[k]); anchor = here(); finish(q.x, q.y - 30); } else cur();   // no button here: the next movement starts where this one ended
       });
       cur();
       hintDrag(p.spans[0], p.spans[Math.min(3, p.spans.length - 1)]);
     };
-    // 8. Open a menu and choose one item: a short way down a list.
+    // 10. Open a menu and choose one item: the button a chosen way from the pointer, the menu opening downwards or
+    // upwards, whichever is missing more (and has room).
     TASKS.menu = function () {
       var s = size(), labels = TASK_MENU.slice(0, s.h < 300 ? 4 : 6).map(function (k) { return t(k); }), want = Math.floor(Math.random() * labels.length);
       say("Open the menu and choose “{item}”", "menu", { item: labels[want] });
-      var mh = labels.length * 34 + 14, roomBelow = s.h - mh - 52, up = roomBelow < 10 || (Math.random() < 0.35 && s.h - 46 > mh + 12);
-      var bx = rnd(16, Math.max(16, s.w - 200)), by = up ? rnd(Math.min(mh + 12, s.h - 46), s.h - 46) : rnd(8, Math.max(8, roomBelow));
+      var mh = labels.length * 34 + 14, g = wanted(), downGap = gap(6, 0, g) + gap(6, 1, g), upGap = gap(2, 0, g) + gap(2, 1, g);
+      var spot = aim(here(), { m: 40 }), bx = Math.max(12, Math.min(s.w - 200, spot.x - 50)), by = Math.max(8, Math.min(s.h - 46, spot.y - 18));
+      var below = s.h - by - 42 - mh, above = by - mh - 6;
+      var up = below < 8 ? above > below : above < 8 ? false : upGap > downGap || (upGap === downGap && Math.random() < 0.4);
+      if (up) by = Math.max(by, Math.min(s.h - 46, mh + 12)); else by = Math.min(by, Math.max(8, s.h - 48 - mh));
       var btn = add("tk-btn"); btn.innerHTML = esc(t("Options")) + svg("chevron"); at(btn, bx, by); btn.setAttribute("data-tk-a", "");
       var menu = add("tk-menu"); at(menu, bx, up ? by - mh - 6 : by + 42);
+      visit({ x: bx + 50, y: by + 18 });
       labels.forEach(function (label, i) {
         var it = el("div", "tk-mi" + (i === want ? " want" : ""), label); menu.appendChild(it);
         if (i === want) it.setAttribute("data-tk-b", "");
@@ -1584,38 +1805,25 @@
       });
       on(btn, "click", function () { menu.classList.toggle("open"); });
     };
-    // 9. Drag a card into a box some way off, in any direction.
-    TASKS.drop = function () {
-      say("Drag the card into the box", "move");
-      var s = size(), a, b, far = Math.min(240, s.w * 0.4), rise = Math.random() < 0.5 ? Math.min(170, s.h * 0.4) : 0;   // half of them a good way up or down
-      for (var i = 0; i < 80; i++) {
-        a = { x: rnd(48, Math.max(48, s.w - 48)), y: rnd(34, Math.max(34, s.h - 34)) }; b = { x: rnd(70, Math.max(70, s.w - 70)), y: rnd(52, Math.max(52, s.h - 52)) };
-        if (Math.hypot(a.x - b.x, a.y - b.y) >= far && Math.abs(a.y - b.y) >= rise) break;
-      }
-      var zone = add("tk-zone", t("Drop here")); at(zone, b.x, b.y); zone.setAttribute("data-tk-b", "");
-      var card = add("tk-card", t("File")); at(card, a.x, a.y); card.setAttribute("data-tk-a", "");
-      var drag = false, ox = 0, oy = 0;
-      function inZone(x, y) { return Math.abs(x - b.x) <= 60 && Math.abs(y - b.y) <= 43; }
-      on(card, "mousedown", function (e) { var q = local(e); drag = true; ox = q.x - a.x; oy = q.y - a.y; card.classList.add("drag"); e.preventDefault(); });
-      on(window, "mousemove", function (e) { if (!drag) return; var q = local(e); at(card, q.x - ox, q.y - oy); zone.classList.toggle("over", inZone(q.x - ox, q.y - oy)); });
-      on(window, "mouseup", function (e) {
-        if (!drag) return;
-        drag = false; card.classList.remove("drag");
-        var q = local(e);
-        if (inZone(q.x - ox, q.y - oy)) { at(card, b.x, b.y); finish(b.x, b.y - 58); } else { at(card, a.x, a.y); zone.classList.remove("over"); }
-      });
-      hintDrag(card, zone);
-    };
 
+    // The pointer on the pad: the next target is put a chosen way from where it is.
     function track(e) { var q = local(e); px = q.x; py = q.y; }
+    // The button: a movement ends at each press, and a drag at its release.
+    function press(e) { if (e.button) return; var q = local(e); if (anchor) count(cells, anchor, q); anchor = held = q; }
+    function release(e) { if (!held) return; var q = local(e); count(cells, held, q); anchor = q; held = null; }
     pad.addEventListener("mousemove", track);
+    pad.addEventListener("mousedown", press, true);
+    window.addEventListener("mouseup", release, true);
     skipEl.addEventListener("click", function () { if (!stopped) next(); });   // a skipped task is not counted
     pips(); next();
     return {
       need: MOUSE_TASKS_PER_SAMPLE,
       done: function () { return done; },                 // tasks finished since the last saved sample
       saved: function () { done = 0; pips(); },           // a sample was sent: count again for the next one
-      stop: function () { stopped = true; clear(); pad.removeEventListener("mousemove", track); },
+      stop: function () {
+        stopped = true; clear();
+        pad.removeEventListener("mousemove", track); pad.removeEventListener("mousedown", press, true); window.removeEventListener("mouseup", release, true);
+      },
     };
   }
 

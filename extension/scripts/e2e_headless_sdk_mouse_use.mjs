@@ -4,7 +4,8 @@
 // the other four from the windows the page's checks carry while there is no model (ca-service lib/mouse.js collectUse).
 // The SDK on a page served at the gateway's own origin, with its working copy (sdk/guard.js, sdk/js/*) in place of the
 // deployed one, and every /v1/sdk/ call answered by this script as the server answers since that day. A robot does the
-// pad's tasks and then moves about, as a person using the page.
+// pad's tasks and then moves about, as a person using the page (lib/pad-robot.mjs since 2026-11-29, shared with
+// e2e_headless_sdk_mouse.mjs, which also measures what the tasks ask for).
 //   A. a first enrolment from the panel: the pad asks for four samples and closes; the page says what comes next; the
 //      mouse row and a small card show the collection from use as the checks go; the card can be hidden and comes back
 //      when the samples are ready; the passkey not given confirms nothing; given, its step-up token goes with the
@@ -29,6 +30,7 @@
 //   node extension/scripts/e2e_headless_sdk_mouse_use.mjs [screenshot dir]     (GUARD_FILE=<path> tests another copy of guard.js)
 import { spawn } from "node:child_process"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { padRobot } from "./lib/pad-robot.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SHOTS = process.argv[2] || path.join(os.tmpdir(), "continuum-mouse-use");
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -37,7 +39,7 @@ const CHROME = path.join(process.env.LOCALAPPDATA || "", "Google", "Chrome", "Ap
 const GUARD = fs.readFileSync(process.env.GUARD_FILE || path.join(ROOT, "sdk", "guard.js"), "utf8");
 const SDK_FILES = { "/js/mouse-features.js": "sdk/js/mouse-features.js", "/js/keystroke-tracker.js": "sdk/js/keystroke-tracker.js", "/js/guard-ar.js": "sdk/js/guard-ar.js",
   "/vendor/simplewebauthn/index.umd.min.js": "sdk/vendor/simplewebauthn/index.umd.min.js" };
-const KINDS = ["dots", "chips", "word", "phrase", "slider", "seek", "line", "menu", "drop"];
+const KINDS = ["ring", "dots", "chips", "drop", "slider", "seek", "word", "phrase", "line", "menu"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0;
 const ok = (n, c, d) => { console.log((c ? "  PASS  " : "  FAIL  ") + n + (d ? " — " + d : "")); if (!c) bad++; };
@@ -150,13 +152,8 @@ const WIZ = `(() => { const ov = ${OPEN}; const t = ov && ov.querySelector('.car
 const wiz = (s) => ev(s, WIZ);
 const ROWS = `(() => { const r = ${SH}; return r ? [...r.querySelectorAll('.st')].map((x) => x.textContent) : []; })()`;   // the panel's two lines
 const clickIn = (s, sel) => ev(s, `(() => { const b = (${SH}).querySelector(${JSON.stringify(sel)}); if (b) b.click(); return !!b; })()`);
-// The task on the pad: its kind, its number, and where its start (data-tk-a) and end (data-tk-b) are on the page.
-const TASK = `(() => { const sh = ${SH}; const pad = sh && sh.querySelector('#cpad'); const st = pad && pad.querySelector('.tk-stage'); if (!st) return null;
-  const c = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; };
-  const all = (q) => [...st.querySelectorAll(q)].map(c);
-  return { kind: st.getAttribute('data-kind'), seq: st.getAttribute('data-seq'), a: c(st.querySelector('[data-tk-a]')), b: c(st.querySelector('[data-tk-b]')),
-    words: all('.tk-w'), chips: all('.tk-chip'), dot: c(st.querySelector('.pt')), say: pad.querySelector('.tk-say').textContent,
-    pips: pad.querySelectorAll('.tk-n i.on').length, text: pad.textContent + ' ' + (sh.querySelector('#mdiag') || {}).textContent + ' ' + (sh.querySelector('.msamp') || {}).textContent }; })()`;
+// the robot that does the pad's tasks (lib/pad-robot.mjs; TASK: the task on the pad, as it reads it; move: movement without a task)
+const robot = padRobot({ send, ev, waitFor, sleep, SH }), { TASK, doTask, move } = robot;
 const RESET_SHOWN = `(() => { const r = (${SH}).querySelector('#mresetrow'); return !!r && getComputedStyle(r).display !== 'none'; })()`;
 async function shot(s, name) {
   const r = await ev(s, `(() => { const ov = ${OPEN}; const c = ov && ov.querySelector('.card'); if (!c) return null; const b = c.getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }; })()`);
@@ -169,21 +166,6 @@ const token = "x." + Buffer.from(JSON.stringify({ sub: "mouse-test-user" })).toS
 const html = `<!doctype html><meta charset="utf-8"><title>mouse test</title><body style="height:2000px"><p>An organisation's page.</p>
   <script src="/guard.js" data-site-key="SK_MOUSE_TEST" data-session="${token}" data-mouse="optional"></script>`;
 
-let pos = { x: 640, y: 450 }, seed = 1;
-const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
-// A random walk of steps of 4-29 px in every direction inside the window, one event per step: movement, no task.
-async function move(s, n) {
-  for (let i = 0; i < n; i++) {
-    const a = rnd() * 2 * Math.PI, d = 4 + Math.floor(rnd() * 26);
-    let x = pos.x + d * Math.cos(a), y = pos.y + d * Math.sin(a);
-    if (x < 50 || x > 1230) x = pos.x - d * Math.cos(a);   // turn back at the edges, so every step moves
-    if (y < 50 || y > 850) y = pos.y - d * Math.sin(a);
-    pos = { x, y };
-    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: Math.round(pos.x), y: Math.round(pos.y) }, s);
-    if (i % 4 === 0) await sleep(4);
-  }
-  await sleep(900);   // the recorder looks every 400 ms; a save and its answer
-}
 // Movement until the guard has sent a check, at most `rounds` times `n` steps; returns the checks sent since `from`.
 // A fixed amount is sometimes too little: Chrome merges mouse moves when it is busy (of 1500 sent the page saw 926 in
 // one run, 2026-11-26), and after a pause the guard starts from nothing and needs 60 windows, 640 steps, for a check.
@@ -191,36 +173,6 @@ async function move(s, n) {
 async function moveUntilChecked(s, from, n = 800, rounds = 6) {
   for (let i = 0; i < rounds && state.checks <= from; i++) await move(s, n);
   return state.checks - from;
-}
-// ---- the robot: real mouse input, as a person would do each task
-const mouse = (s, type, extra = {}) => send("Input.dispatchMouseEvent", { type, x: Math.round(pos.x), y: Math.round(pos.y), ...extra }, s);
-async function glide(s, x, y, held) {   // to (x, y) in steps of 5-13 px, a little off the straight line
-  const sx = pos.x, sy = pos.y, n = Math.max(2, Math.round(Math.hypot(x - sx, y - sy) / (5 + rnd() * 8)));
-  for (let i = 1; i <= n; i++) {
-    const f = i / n, j = i < n ? 3 : 0;
-    pos = { x: sx + (x - sx) * f + (rnd() - 0.5) * j, y: sy + (y - sy) * f + (rnd() - 0.5) * j };
-    await mouse(s, "mouseMoved", held ? { button: "left", buttons: 1 } : {});
-    if (i % 4 === 0) await sleep(4);
-  }
-}
-const press = (s, n = 1) => mouse(s, "mousePressed", { button: "left", buttons: 1, clickCount: n });
-const release = (s, n = 1) => mouse(s, "mouseReleased", { button: "left", buttons: 0, clickCount: n });
-const click = async (s) => { await press(s); await sleep(30); await release(s); };
-const drag = async (s, a, b) => { await glide(s, a.x, a.y); await press(s); await sleep(30); await glide(s, b.x, b.y, true); await sleep(30); await release(s); };
-// Does the task on the pad; returns its kind once the pad has moved on to the next one, null otherwise.
-async function doTask(s, before) {
-  const k = await ev(s, TASK);
-  if (!k || !k.kind) { await sleep(150); return null; }
-  if (before) await before(k);
-  if (k.kind === "dots") { for (let i = 0; i < 3; i++) { const d = ((await ev(s, TASK)) || {}).dot; if (!d) break; await glide(s, d.x, d.y); await click(s); await sleep(40); } }
-  else if (k.kind === "chips") { for (const c of k.chips) { await glide(s, c.x, c.y); await click(s); await sleep(30); } }
-  else if (k.kind === "word") { await glide(s, k.a.x, k.a.y); await press(s, 1); await release(s, 1); await sleep(40); await press(s, 2); await release(s, 2); }
-  else if (k.kind === "phrase" || k.kind === "slider" || k.kind === "drop") await drag(s, k.a, k.b);
-  else if (k.kind === "seek") { await glide(s, k.b.x, k.b.y); await click(s); }
-  else if (k.kind === "line") { for (const w of k.words) await glide(s, w.x, w.y); }
-  else if (k.kind === "menu") { await glide(s, k.a.x, k.a.y); await click(s); await sleep(150); const m = await ev(s, TASK); if (m && m.b) { await glide(s, m.b.x, m.b.y); await click(s); } }   // the pad may have closed meanwhile (a saved sample ended the flow)
-  const moved = await waitFor(s, `(() => { const k = ${TASK}; return !k || k.seq !== ${JSON.stringify(k.seq)}; })()`, 3000);
-  return moved ? k.kind : null;
 }
 // Does tasks until the SDK has sent `n` samples in all; returns how many tasks it took.
 async function work(s, n, max = 40) {

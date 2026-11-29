@@ -116,6 +116,7 @@ window.continuumGuardAR = {
 
   // ---- the mouse enrolment tasks (guard.js mouseTasks): what each asks, its labels and its texts ----
   "Click the dot": "انقر على النقطة",
+  "Click the highlighted circle each time": "انقر على الدائرة المظلّلة في كل مرة",
   "Click the numbers in order": "انقر على الأرقام بالترتيب",
   "Double-click the highlighted word": "انقر مرتين على الكلمة المظلّلة",
   "Select the highlighted words by dragging over them": "حدّد الكلمات المظلّلة بالسحب فوقها",

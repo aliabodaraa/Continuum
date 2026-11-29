@@ -6,9 +6,14 @@
 // (document.body.contains does not see into the shadow root), so the last sample left a spinner that never ended.
 // 2026-11-24: the pad asks for tasks (guard.js mouseTasks) in place of one dot. A robot here does each of them with real
 // mouse input: a click, a double click, a drag.
+// 2026-11-29: the pad spreads its tasks over the whole pad and chooses what comes next from what was done (a ring of
+// circles clicked across, dots anywhere, long drags, the page-like tasks). The robot (lib/pad-robot.mjs, shared with
+// e2e_headless_sdk_mouse_use.mjs) now moves as a person does in its timing, and the measurement below reads what the
+// tasks ask for: directions over eight sectors, distances between clicks, step sizes, and how much of the pad they use.
 //
 // The SDK on a page served at the gateway's own origin, with its working copy (sdk/guard.js, sdk/js/*) in place of
 // the deployed one, and every /v1/sdk/ call answered by this script, so nothing about a real user is needed.
+//   M. what the tasks ask of the pointer (printed): not sideways only; every direction, every distance; the whole pad
 //   0. the tasks: moving about without doing them saves nothing; four finished tasks and 55 windows save a sample; every
 //      kind of task can be done; in Arabic the pad shows no English; the reset is offered only once a sample is on file
 //   1. "+ train" pressed twice: one recorder, one sample at a time, and two samples never share movement
@@ -25,8 +30,11 @@
 //   9. the samples all wait already when "Add samples" is pressed: the confirmation is next, no pad
 //
 //   node extension/scripts/e2e_headless_sdk_mouse.mjs [screenshot dir]     (GUARD_FILE=<path> tests another copy of guard.js)
+//   PAD_MEASURE_ONLY=1: only the robot's measurement (two pads of seven samples), to compare two copies of guard.js;
+//   PAD_WINDOW=1920,1080: another window size than 1280 x 900 (the pad's size follows the window's)
 import { spawn } from "node:child_process"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { padRobot, padMeasure } from "./lib/pad-robot.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SHOTS = process.argv[2] || path.join(os.tmpdir(), "continuum-mouse-tasks");
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -35,7 +43,9 @@ const CHROME = path.join(process.env.LOCALAPPDATA || "", "Google", "Chrome", "Ap
 const GUARD = fs.readFileSync(process.env.GUARD_FILE || path.join(ROOT, "sdk", "guard.js"), "utf8");
 const SDK_FILES = { "/js/mouse-features.js": "sdk/js/mouse-features.js", "/js/keystroke-tracker.js": "sdk/js/keystroke-tracker.js", "/js/guard-ar.js": "sdk/js/guard-ar.js",
   "/vendor/simplewebauthn/index.umd.min.js": "sdk/vendor/simplewebauthn/index.umd.min.js" };
-const KINDS = ["dots", "chips", "word", "phrase", "slider", "seek", "line", "menu", "drop"];
+const KINDS = ["ring", "dots", "chips", "drop", "slider", "seek", "word", "phrase", "line", "menu"];
+const MEASURE_ONLY = process.env.PAD_MEASURE_ONLY === "1";
+class Measured extends Error {}   // thrown after the measurement when it is all that is asked for
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0;
 const ok = (n, c, d) => { console.log((c ? "  PASS  " : "  FAIL  ") + n + (d ? " — " + d : "")); if (!c) bad++; };
@@ -92,7 +102,7 @@ function api(p, method, body) {
 }
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cg-mouse-"));
-const chrome = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${dir}`, "--no-first-run", "--window-size=1280,900", "about:blank"], { stdio: "ignore" });
+const chrome = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${dir}`, "--no-first-run", `--window-size=${process.env.PAD_WINDOW || "1280,900"}`, "about:blank"], { stdio: "ignore" });
 let v; for (let i = 0; i < 60 && !v; i++) { try { v = await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json(); } catch { await sleep(250); } }
 const ws = new WebSocket(v.webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener("open", r, { once: true }));
 let id = 1; const pend = new Map(), handlers = [];
@@ -107,13 +117,8 @@ const WIZ = `(() => { const ov = ${OPEN}; const t = ov && ov.querySelector('.car
 const wiz = (s) => ev(s, WIZ);
 const ROWS = `(() => { const r = ${SH}; return r ? [...r.querySelectorAll('.st')].map((x) => x.textContent) : []; })()`;   // the panel's two lines
 const clickIn = (s, sel) => ev(s, `(() => { const b = (${SH}).querySelector(${JSON.stringify(sel)}); if (b) b.click(); return !!b; })()`);
-// The task on the pad: its kind, its number, and where its start (data-tk-a) and end (data-tk-b) are on the page.
-const TASK = `(() => { const sh = ${SH}; const pad = sh && sh.querySelector('#cpad'); const st = pad && pad.querySelector('.tk-stage'); if (!st) return null;
-  const c = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; };
-  const all = (q) => [...st.querySelectorAll(q)].map(c);
-  return { kind: st.getAttribute('data-kind'), seq: st.getAttribute('data-seq'), a: c(st.querySelector('[data-tk-a]')), b: c(st.querySelector('[data-tk-b]')),
-    words: all('.tk-w'), chips: all('.tk-chip'), dot: c(st.querySelector('.pt')), say: pad.querySelector('.tk-say').textContent,
-    pips: pad.querySelectorAll('.tk-n i.on').length, text: pad.textContent + ' ' + (sh.querySelector('#mdiag') || {}).textContent + ' ' + (sh.querySelector('.msamp') || {}).textContent }; })()`;
+// the robot that does the pad's tasks (TASK: the task on the pad, as it reads it; move: movement without a task)
+const robot = padRobot({ send, ev, waitFor, sleep, SH }), { TASK, doTask, move } = robot;
 const RESET_SHOWN = `(() => { const r = (${SH}).querySelector('#mresetrow'); return !!r && getComputedStyle(r).display !== 'none'; })()`;
 async function shot(s, name) {
   const r = await ev(s, `(() => { const ov = ${OPEN}; const c = ov && ov.querySelector('.card'); if (!c) return null; const b = c.getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }; })()`);
@@ -125,21 +130,6 @@ const token = "x." + Buffer.from(JSON.stringify({ sub: "mouse-test-user" })).toS
 const html = `<!doctype html><meta charset="utf-8"><title>mouse test</title><body style="height:2000px"><p>An organisation's page.</p>
   <script src="/guard.js" data-site-key="SK_MOUSE_TEST" data-session="${token}"></script>`;
 
-let pos = { x: 640, y: 450 }, seed = 1;
-const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
-// A random walk of steps of 4-29 px in every direction inside the window, one event per step: movement, no task.
-async function move(s, n) {
-  for (let i = 0; i < n; i++) {
-    const a = rnd() * 2 * Math.PI, d = 4 + Math.floor(rnd() * 26);
-    let x = pos.x + d * Math.cos(a), y = pos.y + d * Math.sin(a);
-    if (x < 50 || x > 1230) x = pos.x - d * Math.cos(a);   // turn back at the edges, so every step moves
-    if (y < 50 || y > 850) y = pos.y - d * Math.sin(a);
-    pos = { x, y };
-    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: Math.round(pos.x), y: Math.round(pos.y) }, s);
-    if (i % 4 === 0) await sleep(4);
-  }
-  await sleep(900);   // the recorder looks every 400 ms; a save and its answer
-}
 // Movement until the guard has sent a check, at most `rounds` times `n` steps; returns the checks sent since `from`.
 // A fixed amount is sometimes too little: Chrome merges mouse moves when it is busy (of 1500 sent the page saw 926 in
 // one run, 2026-11-26), and after a pause the guard starts from nothing and needs 60 windows, 640 steps, for a check.
@@ -147,36 +137,6 @@ async function move(s, n) {
 async function moveUntilChecked(s, from, n = 800, rounds = 6) {
   for (let i = 0; i < rounds && state.checks <= from; i++) await move(s, n);
   return state.checks - from;
-}
-// ---- the robot: real mouse input, as a person would do each task
-const mouse = (s, type, extra = {}) => send("Input.dispatchMouseEvent", { type, x: Math.round(pos.x), y: Math.round(pos.y), ...extra }, s);
-async function glide(s, x, y, held) {   // to (x, y) in steps of 5-13 px, a little off the straight line
-  const sx = pos.x, sy = pos.y, n = Math.max(2, Math.round(Math.hypot(x - sx, y - sy) / (5 + rnd() * 8)));
-  for (let i = 1; i <= n; i++) {
-    const f = i / n, j = i < n ? 3 : 0;
-    pos = { x: sx + (x - sx) * f + (rnd() - 0.5) * j, y: sy + (y - sy) * f + (rnd() - 0.5) * j };
-    await mouse(s, "mouseMoved", held ? { button: "left", buttons: 1 } : {});
-    if (i % 4 === 0) await sleep(4);
-  }
-}
-const press = (s, n = 1) => mouse(s, "mousePressed", { button: "left", buttons: 1, clickCount: n });
-const release = (s, n = 1) => mouse(s, "mouseReleased", { button: "left", buttons: 0, clickCount: n });
-const click = async (s) => { await press(s); await sleep(30); await release(s); };
-const drag = async (s, a, b) => { await glide(s, a.x, a.y); await press(s); await sleep(30); await glide(s, b.x, b.y, true); await sleep(30); await release(s); };
-// Does the task on the pad; returns its kind once the pad has moved on to the next one, null otherwise.
-async function doTask(s, before) {
-  const k = await ev(s, TASK);
-  if (!k || !k.kind) { await sleep(150); return null; }
-  if (before) await before(k);
-  if (k.kind === "dots") { for (let i = 0; i < 3; i++) { const d = ((await ev(s, TASK)) || {}).dot; if (!d) break; await glide(s, d.x, d.y); await click(s); await sleep(40); } }
-  else if (k.kind === "chips") { for (const c of k.chips) { await glide(s, c.x, c.y); await click(s); await sleep(30); } }
-  else if (k.kind === "word") { await glide(s, k.a.x, k.a.y); await press(s, 1); await release(s, 1); await sleep(40); await press(s, 2); await release(s, 2); }
-  else if (k.kind === "phrase" || k.kind === "slider" || k.kind === "drop") await drag(s, k.a, k.b);
-  else if (k.kind === "seek") { await glide(s, k.b.x, k.b.y); await click(s); }
-  else if (k.kind === "line") { for (const w of k.words) await glide(s, w.x, w.y); }
-  else if (k.kind === "menu") { await glide(s, k.a.x, k.a.y); await click(s); await sleep(150); const m = await ev(s, TASK); if (m && m.b) { await glide(s, m.b.x, m.b.y); await click(s); } }   // the pad may have closed meanwhile (a saved sample ended the flow)
-  const moved = await waitFor(s, `(() => { const k = ${TASK}; return !k || k.seq !== ${JSON.stringify(k.seq)}; })()`, 3000);
-  return moved ? k.kind : null;
 }
 // Does tasks until the SDK has sent `n` samples in all; returns how many tasks it took.
 async function work(s, n, max = 40) {
@@ -195,6 +155,19 @@ function geometry(enrolls) {
   for (const e of enrolls) for (const w of e.windows) { n++; for (const [dx, dy] of w) { if (!dx && !dy) continue; const a = Math.atan2(dy, dx) * 180 / Math.PI; c[a < 22.5 ? 0 : a < 67.5 ? 1 : 2]++; vy += dy; } }
   const t = c[0] + c[1] + c[2] || 1;
   return { sideways: Math.round(100 * c[0] / t), slanted: Math.round(100 * c[1] / t), upDown: Math.round(100 * c[2] / t), upDownPx: Math.round(vy / (n || 1)) };
+}
+// The measurement as one line each (per cent, px): what padMeasure found.
+function report(m, g) {
+  const p = (x) => Math.round(100 * x), f = (x) => (Number.isFinite(x) ? x.toFixed(1) : "-");
+  return [
+    `the pad's stage: ${m.stage ? m.stage.w + " x " + m.stage.h + " px" : "?"}`,
+    `movements between clicks: ${m.movements}, median ${Math.round(m.medianDistance)} px; short/middling/long ${m.bands.map(p).join("/")}%`,
+    `  by direction (right, up-right, up, up-left, left, down-left, down, down-right): ${m.sectors.map(p).join("/")}%`,
+    `area: ${p(m.area.used)}% of the 24 parts of the pad pressed in, evenness ${m.area.evenness.toFixed(2)}, the middle 90% of the presses span ${p(m.area.width)}% of its width and ${p(m.area.height)}% of its height (${m.area.presses} presses)`,
+    `saved steps: ${m.steps.n}, median ${f(m.steps.median)} px, under 2 px ${p(m.steps.under2)}%, 90th percentile ${f(m.steps.p90)} px, 25 px or more ${p(m.steps.over25)}%`,
+    `  folded as the model sees them: ${g.sideways}% sideways, ${g.slanted}% slanted, ${g.upDown}% up or down, ${g.upDownPx} px up and down a window`,
+    `robot's own steps by direction: ${m.robot.stepSectors.map(p).join("/")}%; slower than 300 px/s ${p(m.robot.slow)}%; ${Math.round(m.robot.eventsPerSecond)} events a second`,
+  ];
 }
 
 try {
@@ -228,6 +201,47 @@ try {
     await sleep(1200);   // config, onboarding and the lock status come before the guard starts
   };
   const openPad = async () => { await clickIn(s, ADD); return waitFor(s, `!!(${SH}).querySelector('#cpad .tk-stage[data-kind]')`, 5000); };
+
+  // ---- what the tasks ask of the pointer. 2026-11-25: the first task pad ran sideways, 64% of the owner's steps on it
+  // were sideways and 12% up or down, against 41% and 24% in his real use the same day; the robot, then moving in straight
+  // lines of 5-13 px steps, gave 70% sideways, 8% up or down and 124 px up and down a window on it, and about 48%, 18%
+  // and 190 px on the pad as tall as the window. 2026-11-29: the owner saw the pad's room unused (numbers to click close
+  // together, words one under the other), and his samples of 28-29 Nov were finer and slower than his ordinary use. The
+  // robot now moves as a person does in its timing (lib/pad-robot.mjs), at a mouse's pace here, and the measurement
+  // reads the movements between clicks over eight directions and three distances, the steps, and the area pressed in.
+  // Two pads of seven samples are read together (single rounds differ by the tasks that came up).
+  robot.pace(true);
+  const padRuns = [], padSamples = [];
+  for (let round = 0; round < 2; round++) {
+    await load(); await openPad();
+    const stage = ((await ev(s, TASK)) || {}).stage;
+    robot.record();
+    await work(s, 7, 120);
+    padRuns.push({ trail: robot.stopRecording(), stage });
+    padSamples.push(...state.enrolls);
+  }
+  robot.pace(false);
+  const pm = padMeasure(padRuns, padSamples), g = geometry(padSamples);
+  await shot(s, "en-light-layout");
+  console.log("  the robot on the pad (" + padSamples.length + " samples):\n" + report(pm, g).map((l) => "    " + l).join("\n"));
+  ok("M. what the tasks ask of the pointer: they do not run sideways, the robot's steps go up, down and slanted too", padSamples.length >= 14 && g.sideways <= 62,
+    `${padSamples.length} samples: ${g.sideways}% sideways, ${g.slanted}% slanted, ${g.upDown}% up or down, ${g.upDownPx} px up and down a window`);
+  if (MEASURE_ONLY) throw new Measured();
+  // The limits (2026-11-29), from four runs of this pad and one of the pad of 25 Nov with the same robot (two pads of
+  // seven samples each): every direction 6% or more of the movements between clicks, and opposite directions within 5
+  // points of each other (this pad: 8% or more and 2 points at most; that pad: left 22% against right 16%, up-left 6%);
+  // the steps' directions as the model sees them within 7 points of the owner's real use of 25 Nov, 41 / 35 / 24 (both
+  // pads: this one 39 / 38 / 24, that one 42 / 35 / 23); short movements 35% at most, long ones 15% or more (this pad
+  // 23% and 24%, that pad 39% and 11%); presses in nine parts of the pad in ten, the middle 90% of them across more
+  // than three quarters of its width and height (this pad 82% and 81%, that pad 74% and 73%).
+  const pc = (a) => a.map((x) => Math.round(100 * x)).join("/") + "%";
+  ok("…every direction, each 6% or more of the movements between clicks, and opposite ones alike (within 5 points)",
+    pm.sectors.every((x) => x >= 0.06) && [0, 1, 2, 3].every((k) => Math.abs(pm.sectors[k] - pm.sectors[k + 4]) <= 0.05), pc(pm.sectors));
+  ok("…the steps' directions as the model sees them are close to ordinary use (41 / 35 / 24)", Math.abs(g.sideways - 41) <= 7 && Math.abs(g.slanted - 35) <= 7 && Math.abs(g.upDown - 24) <= 7,
+    `${g.sideways} / ${g.slanted} / ${g.upDown}`);
+  ok("…every distance: some short movements, mostly middling, and long ones", pm.bands[0] <= 0.35 && pm.bands[1] >= 0.35 && pm.bands[2] >= 0.15, pc(pm.bands) + " short/middling/long");
+  ok("…the whole pad: presses in every part of it, spread across its width and height", pm.area.used >= 0.9 && pm.area.width > 0.75 && pm.area.height > 0.75,
+    `${Math.round(100 * pm.area.used)}% of its parts, ${Math.round(100 * pm.area.width)}% of its width, ${Math.round(100 * pm.area.height)}% of its height`);
 
   // ---- 0. the tasks
   await load();
@@ -265,20 +279,6 @@ try {
   ok("…in Arabic every kind is done too, right to left, and the pad shows no English", seenAr.size === KINDS.length && dirAr === "rtl" && !latin.length,
     `${seenAr.size} kinds, direction ${dirAr}${latin.length ? ", English: " + latin.slice(0, 3).join(" | ") : ""}`);
   look = { lang: "en", theme: "light" };
-
-  // ---- what the tasks ask of the pointer (2026-11-25). The first task pad ran sideways: 64% of the owner's steps on it
-  // were sideways and 12% up or down, against 41% and 24% in his real use the same day. The robot moves in straight
-  // lines, so its samples show what the tasks themselves ask for: on that pad 70% sideways, 8% up or down and 124 px up
-  // and down a window; with the pad as tall as the window, list texts, upright bars and hops drawn by direction,
-  // about 48%, 18% and 190 px.
-  // Seven samples differ by which tasks came up (49 to 58% sideways in single rounds), so two rounds are read together
-  // and only the sideways share is held to a limit, well between the two pads; the rest is reported.
-  const robot = [];
-  for (let round = 0; round < 2; round++) { await load(); await openPad(); await work(s, 7, 90); robot.push(...state.enrolls); }
-  const g = geometry(robot);
-  await shot(s, "en-light-layout");
-  ok("…the tasks do not run sideways: the robot's steps go up, down and slanted too", robot.length >= 14 && g.sideways <= 62,
-    `${robot.length} samples: ${g.sideways}% sideways, ${g.slanted}% slanted, ${g.upDown}% up or down, ${g.upDownPx} px up and down a window`);
 
   // ---- 1. "+ train" pressed twice
   await load();
@@ -440,7 +440,7 @@ try {
     && state.confirms[0] === "step-2" && state.committed === 4, `${state.verifies} passkeys, ${state.enrolls.length} samples sent, ${state.committed} in the model`);
   ok("no script error on the page in the whole run", errors.length === 0, errors.slice(0, 3).join(" | "));
 } catch (e) {
-  ok("run completed", false, e.message);
+  if (!(e instanceof Measured)) ok("run completed", false, e.message);   // PAD_MEASURE_ONLY ends there
 } finally {
   ws.close(); chrome.kill(); await sleep(400); try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* a lock on Windows */ }
 }
