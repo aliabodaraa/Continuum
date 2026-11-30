@@ -1,0 +1,12 @@
+F2S vs F2 (pre-registered 30 Nov 2026, rule sha 2b21ae3249ee): 19 development targets, 20 impostor users, paper protocol (FS network), 60-window decisions, passkey at 33 low
+validity gate (F2 at x1 = paper FAR 9.3% / FRR 10.0%): FAR 9.3% FRR 10.0% -> PASS (max |score - stored| 3.40e-14)
+  arm   FRR x1  FRR x2 FRR x0.5  FAR raw  FAR resc | AUC x1 / x2 / x0.5 / resc
+  F2     10.0%   65.0%    55.0%     9.3%     12.5% | 0.9677 / 0.7897 / 0.8506 / 0.9568
+  F2S     6.7%   11.7%    11.7%    17.6%     17.5% | 0.9721 / 0.9047 / 0.9051 / 0.9656
+  decisions: genuine 60 per condition, impostor 722 per condition
+  mean threshold: F2 0.4433, F2S 0.3881
+  criterion 1_largerAndSmaller: holds
+  criterion 2_frrX1: holds
+  criterion 3_farRaw: fails
+  criterion 4_farRescaled: fails
+DECISION: NOT ADOPT

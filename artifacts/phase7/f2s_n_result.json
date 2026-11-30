@@ -1,0 +1,159 @@
+{
+ "experiment": "F2S-N",
+ "arm": "f2s-n",
+ "preregEntrySha256": "2b21ae3249ee2088802b8d71836acf287c3dc35b79ca05fa5d6c0f37716b93dd",
+ "preregLineSha256": "b6d1a6cad286a9acb5c697d85f89ebc4f92f232d5527790a50f66171787bc955",
+ "preregistrationFsSha256": "1e6e6c94651cf27e90673042a04045702a81140f46b5c03a6d236e37e8aeec66",
+ "codeSha256": {
+  "api.py": "a326f4f2b7d64acb7d70ec6a8c6c5de2008f0853d892e1694a2893b49f289787",
+  "loso.py": "b3136c6b0d017a4251e98d43d437752edc1f890d6d2fc9c16f5642cd493a6cd7",
+  "build_f2s_cohort.py": "363032a6108f136a7c31dd9b1807f67c5adcf820025639b3bbc5fd039f141792",
+  "analysis/phase7/run_f2s.py": "334b304e022c85f7712d0361a76496f096de54c8791ddce9ff30b08d6435ea70"
+ },
+ "network": "artifacts/phase7/fs/fcn_sapimouse_j80",
+ "networkSha256": "67601556f96eded5f8b2f5eb1eee2314da276a4926525ebeb78051094a9c8cd6",
+ "scalerSha256": "490b5f6fab9250491b2c29ea5034eb5fee1269c1927acd6d0e68d4ca51363b11",
+ "sizes": [
+  0.71,
+  1.0,
+  1.41
+ ],
+ "rule": {
+  "windows": 60,
+  "lowNeeded": 33,
+  "tauPercentile": 20
+ },
+ "targets": 19,
+ "impostorPool": 20,
+ "cohortRows": 3200,
+ "cohortCheck": {
+  "muEqual": true,
+  "size1RowsEqual": true,
+  "nonIntegerStepShare": 0.0
+ },
+ "embedCheckMaxAbsDiff": 0.0,
+ "storedScoresMaxAbsDiff": 3.397282455352979e-14,
+ "medianStep": {
+  "targetsMedianOfMedians": 7.211102550927978,
+  "impostorScaleFactor": {
+   "median": 1.0,
+   "p10": 0.6933752452815365,
+   "p90": 1.3719886811400706
+  }
+ },
+ "arms": {
+  "F2": {
+   "x1": {
+    "far": 0.09279778393351801,
+    "frr": 0.1,
+    "genuineDecisions": 60,
+    "genuineRejected": 6,
+    "impostorDecisions": 722,
+    "impostorAccepted": 67,
+    "perUserAuc": 0.9676823638042473,
+    "genuineLow": 0.28663150653519837,
+    "impostorLow": 0.8490706596640221
+   },
+   "x2": {
+    "far": 0.09279778393351801,
+    "frr": 0.65,
+    "genuineDecisions": 60,
+    "genuineRejected": 39,
+    "impostorDecisions": 722,
+    "impostorAccepted": 67,
+    "perUserAuc": 0.7897045244690674,
+    "genuineLow": 0.6113276771382711,
+    "impostorLow": 0.8490706596640221
+   },
+   "x0.5": {
+    "far": 0.09279778393351801,
+    "frr": 0.55,
+    "genuineDecisions": 60,
+    "genuineRejected": 33,
+    "impostorDecisions": 722,
+    "impostorAccepted": 67,
+    "perUserAuc": 0.8506463527239151,
+    "genuineLow": 0.5088282504012841,
+    "impostorLow": 0.8490706596640221
+   },
+   "impScaled": {
+    "far": 0.12465373961218837,
+    "frr": 0.1,
+    "genuineDecisions": 60,
+    "genuineRejected": 6,
+    "impostorDecisions": 722,
+    "impostorAccepted": 90,
+    "perUserAuc": 0.9568328716528162,
+    "genuineLow": 0.28663150653519837,
+    "impostorLow": 0.8352143628710843
+   }
+  },
+  "F2S-N": {
+   "x1": {
+    "far": 0.1371191135734072,
+    "frr": 0.06666666666666667,
+    "genuineDecisions": 60,
+    "genuineRejected": 4,
+    "impostorDecisions": 722,
+    "impostorAccepted": 99,
+    "perUserAuc": 0.9704524469067405,
+    "genuineLow": 0.23939463425819765,
+    "impostorLow": 0.8187134502923976
+   },
+   "x2": {
+    "far": 0.1371191135734072,
+    "frr": 0.31666666666666665,
+    "genuineDecisions": 60,
+    "genuineRejected": 19,
+    "impostorDecisions": 722,
+    "impostorAccepted": 99,
+    "perUserAuc": 0.8564173591874423,
+    "genuineLow": 0.4673240082549874,
+    "impostorLow": 0.8187134502923976
+   },
+   "x0.5": {
+    "far": 0.1371191135734072,
+    "frr": 0.35,
+    "genuineDecisions": 60,
+    "genuineRejected": 21,
+    "impostorDecisions": 722,
+    "impostorAccepted": 99,
+    "perUserAuc": 0.8801939058171745,
+    "genuineLow": 0.42627837651914696,
+    "impostorLow": 0.8187134502923976
+   },
+   "impScaled": {
+    "far": 0.14542936288088643,
+    "frr": 0.06666666666666667,
+    "genuineDecisions": 60,
+    "genuineRejected": 4,
+    "impostorDecisions": 722,
+    "impostorAccepted": 105,
+    "perUserAuc": 0.9630655586334256,
+    "genuineLow": 0.23939463425819765,
+    "impostorLow": 0.8120832867731963
+   }
+  }
+ },
+ "validityGate": {
+  "pass": true,
+  "far": 9.279778393351801,
+  "frr": 10.0,
+  "paper": {
+   "far": 9.3,
+   "frr": 10.0
+  }
+ },
+ "thresholdMean": {
+  "F2": 0.4433160883843283,
+  "F2S-N": 0.41172326792541486
+ },
+ "criteria": {
+  "1_largerAndSmaller": true,
+  "2_frrX1": true,
+  "3_farRaw": true,
+  "4_farRescaled": false
+ },
+ "decision": "NOT ADOPT",
+ "seconds": 102.2
+}

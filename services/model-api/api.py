@@ -282,7 +282,8 @@ def load_live_model(path):
     per-user network."""
     if is_f2_profile(path):
         _f2_state()
-        _f2_head(path)
+        if _f2_head(path)[1].get("scheme") == "f2s":
+            _f2s_state()
     else:
         get_user_model(path)
 
@@ -1343,10 +1344,11 @@ def _f2_state():
         return _f2
 
 
-def _f2_embed(windows):
+def _f2_embed(windows, state=None):
     """e(w) for raw windows, exactly as analysis/phase2 computes it: scale in float64, embed with
-    one predict call (batch 1024), centre on the cohort mean, L2-normalise."""
-    st = _f2_state()
+    one predict call (batch 1024), centre on the cohort mean, L2-normalise. `state` (mean, std,
+    embed, mu, dim) defaults to the deployed one; the evaluation passes another network's."""
+    st = state if state is not None else _f2_state()
     X = np.asarray(windows)
     if not len(X):
         return np.zeros((0, st["dim"]), np.float32)
@@ -1360,6 +1362,76 @@ def _f2_fit(P, neg):
     X = np.concatenate([P, neg])
     y = np.r_[np.ones(len(P)), np.zeros(len(neg))]
     return LogisticRegression(C=1.0, solver="lbfgs", max_iter=5000).fit(X, y)
+
+
+# ---- F2S: the F2 head fitted at five movement sizes (pre-registered 30 Nov 2026, COORDINATION.md) ----
+# F2 leans on movement size: windows that move twice as far as the enrolment are turned down, and
+# impostors rescaled to the user's step size pass about twice as often. F2S keeps F2's frozen network,
+# embedding, cohort mean and logistic head, and fits the head on the user's windows at the sizes
+# F2S_SIZES (every |dx|, |dy| multiplied and rounded to a whole pixel, rescale_windows) against the
+# same 2 x n cohort rows (default_rng(21)) at each of the same sizes (f2s_cohort.npz,
+# build_f2s_cohort.py). Threshold: each held-out 55-window sample at every size, scored by the head
+# refit without that sample's copies and its loso.PURGE neighbours; the 20th percentile of all of
+# them (ca-service reads it from losoScores as for F2). Prediction is F2's: raw windows, nothing
+# rescaled. analysis/phase7/run_f2s.py evaluated it with these functions.
+F2S_SIZES = (0.5, 0.71, 1.0, 1.41, 2.0)
+F2S_COHORT_PATH = os.getenv("MOUSE_F2S_COHORT_PATH", os.path.join(ARTIFACTS_DIR, "mouse-fcn-a5", "f2s_cohort.npz"))
+_f2s = {}
+_f2s_lock = threading.Lock()
+
+
+def rescale_windows(windows, size):
+    """Every |dx|, |dy| multiplied by `size` and rounded to a whole pixel (np.round, in float64)."""
+    return np.round(np.asarray(windows, np.float64) * float(size)).astype(np.float32)
+
+
+def _f2s_state():
+    """The cohort rows at every size (f2s_cohort.npz). Refuses a file built for another network,
+    scaler or F2 cohort (its rows are centred on the F2 cohort's mean, which e(w) uses)."""
+    with _f2s_lock:
+        if _f2s:
+            return _f2s
+    st = _f2_state()
+    with _f2s_lock:
+        if _f2s:
+            return _f2s
+        with np.load(F2S_COHORT_PATH, allow_pickle=False) as z:
+            C, sizes, mu, meta = z["C"], z["sizes"], z["mu"], json.loads(str(z["meta"]))
+        if (meta.get("baseModelSha256"), meta.get("scalerSha256"), meta.get("f2CohortSha256")) != \
+                (st["baseModelSha256"], st["scalerSha256"], st["cohortSha256"]):
+            raise RuntimeError(f"{F2S_COHORT_PATH} was built for another network, scaler or F2 cohort "
+                               "than the deployed ones; rebuild it with build_f2s_cohort.py")
+        if tuple(float(s) for s in sizes) != F2S_SIZES or not np.array_equal(mu, st["mu"]) or \
+                C.shape != (len(F2S_SIZES),) + st["C"].shape:
+            raise RuntimeError(f"{F2S_COHORT_PATH} does not hold the F2 cohort at the sizes {F2S_SIZES}")
+        _f2s.update({"C": C, "sizes": F2S_SIZES, "cohortSha256": _sha256_file(F2S_COHORT_PATH)})
+        print(f"[f2s] cohort at {len(F2S_SIZES)} sizes loaded (sha {_f2s['cohortSha256'][:12]})")
+        return _f2s
+
+
+def f2s_negatives(C_sizes, n):
+    """F2's negatives (2 x n cohort rows, default_rng(21)), the same rows at every size."""
+    idx = np.random.default_rng(F2_NEG_SEED).choice(C_sizes.shape[1], 2 * n, replace=False)
+    return C_sizes[:, idx]
+
+
+def f2s_fit(E_sizes, neg_sizes, sample=None, purge=None):
+    """E_sizes (sizes, n, d): the user's windows at every size, in time order; neg_sizes (sizes, m, d).
+    Returns the head fitted on everything and the leave-one-sample-out scores (sizes, n): for each
+    `sample`-window sample, the head refit without that sample's copies at every size and without
+    the `purge` windows on each side of it (same negatives) scores the sample at every size."""
+    sample = loso.SAMPLE if sample is None else sample
+    purge = loso.PURGE if purge is None else purge
+    k, n, d = E_sizes.shape
+    neg = neg_sizes.reshape(-1, d)
+    full = _f2_fit(E_sizes.reshape(-1, d), neg)
+    oof = np.zeros((k, n))
+    for s in range(n // sample):
+        lo, hi = s * sample, (s + 1) * sample
+        keep = np.array([i for i in range(n) if i < lo - purge or i >= hi + purge])
+        head = _f2_fit(E_sizes[:, keep].reshape(-1, d), neg)
+        oof[:, lo:hi] = head.predict_proba(E_sizes[:, lo:hi].reshape(-1, d))[:, 1].reshape(k, hi - lo)
+    return full, oof
 
 
 def _f2_head(path):
@@ -1388,13 +1460,16 @@ def is_f2_profile(path):
 
 
 def train_user_f2_payload(payload):
-    """Mouse enrolment under F2 (headScheme "f2" on the leave-one-sample-out path).
+    """Mouse enrolment under F2 or F2S (headScheme "f2" or "f2s" on the leave-one-sample-out path).
 
     positiveWindows are the user's enrolment in time order, a whole number of loso.SAMPLE-window
     samples, as for S1. Returns the same fields as train_user_loso_payload (losoScores at full
     precision, losoScorePercentiles, enrolScorePercentiles), so ca-service reads its threshold
-    unchanged. The previous profile is snapshotted to <path>_prev, and the new head file appears
-    atomically in the existing folder, so a check never finds the folder missing.
+    unchanged. Under F2S the leave-one-sample-out scores are those of every held-out sample at every
+    size (losoScores: size by size, in F2S_SIZES order, each in time order), and the enrolment
+    scores are those of the windows at size 1. The previous profile is snapshotted to <path>_prev,
+    and the new head file appears atomically in the existing folder, so a check never finds the
+    folder missing.
     """
     import shutil
     import sklearn
@@ -1403,12 +1478,15 @@ def train_user_f2_payload(payload):
         return {"error": "TensorFlow training stack is not available"}, 503
     if not payload or "userId" not in payload or "positiveWindows" not in payload:
         return {"error": "userId and positiveWindows are required"}, 400
+    scheme = payload.get("headScheme") or "f2"
+    if scheme not in ("f2", "f2s"):
+        return {"error": f"unknown headScheme {scheme!r}"}, 400
     if (payload.get("modality") or "keystroke") != "mouse":
-        return {"error": "headScheme f2 is for the mouse modality"}, 400
+        return {"error": f"headScheme {scheme} is for the mouse modality"}, 400
     if payload.get("thresholdScheme") != "leave-one-sample-out":
-        return {"error": "headScheme f2 goes with thresholdScheme leave-one-sample-out"}, 400
+        return {"error": f"headScheme {scheme} goes with thresholdScheme leave-one-sample-out"}, 400
     if payload.get("scalerPath") or payload.get("baseModelPath"):
-        return {"error": "F2 uses the deployed network and scaler, which its cohort was built for"}, 400
+        return {"error": f"{scheme.upper()} uses the deployed network and scaler, which its cohort was built for"}, 400
     if int(payload.get("sampleWindows", loso.SAMPLE)) != loso.SAMPLE:
         return {"error": f"sampleWindows must be {loso.SAMPLE}, the evaluated sample size"}, 400
     try:
@@ -1425,29 +1503,43 @@ def train_user_f2_payload(payload):
     t0 = time.time()
     try:
         st = _f2_state()
-        E = _f2_embed(positives)
+        if scheme == "f2s":
+            sst = _f2s_state()
+            E = np.stack([_f2_embed(rescale_windows(positives, s)) for s in F2S_SIZES])
+        else:
+            E = _f2_embed(positives)
     except Exception as exc:
-        return {"error": f"F2 is unavailable: {exc}"}, 503
+        return {"error": f"{scheme.upper()} is unavailable: {exc}"}, 503
     C = st["C"]
     if 2 * n > len(C):
         return {"error": f"the cohort has {len(C)} rows; {n} windows need {2 * n} negatives"}, 400
-    neg = C[np.random.default_rng(F2_NEG_SEED).choice(len(C), 2 * n, replace=False)]
-    full = _f2_fit(E, neg)
-    oof = np.zeros(n)
-    for s in range(samples):
-        lo, hi = s * loso.SAMPLE, (s + 1) * loso.SAMPLE
-        keep = np.array([i for i in range(n) if i < lo - loso.PURGE or i >= hi + loso.PURGE])
-        oof[lo:hi] = _f2_fit(E[keep], neg).predict_proba(E[lo:hi])[:, 1]
-    enrol = full.predict_proba(E)[:, 1]
+    extra = {}
+    if scheme == "f2s":
+        neg_sizes = f2s_negatives(sst["C"], n)
+        full, oof_sizes = f2s_fit(E, neg_sizes)
+        oof = oof_sizes.ravel()
+        enrol = full.predict_proba(E[F2S_SIZES.index(1.0)])[:, 1]
+        negatives = int(neg_sizes.shape[0] * neg_sizes.shape[1])
+        extra = {"sizes": list(F2S_SIZES), "f2sCohortSha256": sst["cohortSha256"]}
+    else:
+        neg = C[np.random.default_rng(F2_NEG_SEED).choice(len(C), 2 * n, replace=False)]
+        full = _f2_fit(E, neg)
+        oof = np.zeros(n)
+        for s in range(samples):
+            lo, hi = s * loso.SAMPLE, (s + 1) * loso.SAMPLE
+            keep = np.array([i for i in range(n) if i < lo - loso.PURGE or i >= hi + loso.PURGE])
+            oof[lo:hi] = _f2_fit(E[keep], neg).predict_proba(E[lo:hi])[:, 1]
+        enrol = full.predict_proba(E)[:, 1]
+        negatives = int(len(neg))
 
     head = {
-        "scheme": "f2", "userId": str(payload["userId"]), "windows": n, "negatives": int(len(neg)),
+        "scheme": scheme, "userId": str(payload["userId"]), "windows": n, "negatives": negatives,
         "classes": full.classes_.tolist(), "classesDtype": str(full.classes_.dtype),
         "coef": full.coef_.ravel().tolist(), "coefDtype": str(full.coef_.dtype),
         "intercept": full.intercept_.tolist(), "interceptDtype": str(full.intercept_.dtype),
         "iterations": int(full.n_iter_[0]),
         "cohortSha256": st["cohortSha256"], "baseModelSha256": st["baseModelSha256"],
-        "scalerSha256": st["scalerSha256"], "sklearn": sklearn.__version__,
+        "scalerSha256": st["scalerSha256"], "sklearn": sklearn.__version__, **extra,
         "trainedAtUtc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     os.makedirs(path, exist_ok=True)
@@ -1475,33 +1567,46 @@ def train_user_f2_payload(payload):
     return {
         "ok": True, "userId": payload["userId"], "modelPath": path, "modality": "mouse",
         "versioned": not explicit_path,
-        "headScheme": "f2", "thresholdScheme": "leave-one-sample-out",
-        "positiveWindowCount": n, "negativeWindowCount": int(len(neg)),
+        "headScheme": scheme, "thresholdScheme": "leave-one-sample-out",
+        "positiveWindowCount": n, "negativeWindowCount": negatives,
         "losoSamples": samples, "losoSampleWindows": loso.SAMPLE,
         "losoScores": [float(v) for v in oof],
         "losoScorePercentiles": {str(q): float(np.percentile(oof, q)) for q in LOSO_PERCENTILES},
         "enrolScorePercentiles": {str(q): float(np.percentile(enrol, q)) for q in LOSO_PERCENTILES},
         "previousModelAvailable": previous,
-        "cohortSha256": st["cohortSha256"], "baseModelSha256": st["baseModelSha256"],
+        "cohortSha256": st["cohortSha256"], "baseModelSha256": st["baseModelSha256"], **extra,
         "trainingSeconds": round(time.time() - t0, 3),
     }, 200
 
 
 def predict_user_f2_payload(path, payload):
-    """Score windows with a user's F2 head: p = predict_proba(e(w)). Same response as the network path."""
+    """Score windows with a user's F2 or F2S head: p = predict_proba(e(w)) on the raw windows (F2S
+    rescales nothing at prediction). Same response as the network path. A head trained on another
+    cohort, or an F2S head on another F2S cohort or other sizes, is refused (409, retrain)."""
     try:
         clf, head = _f2_head(path)
         st = _f2_state()
     except Exception as exc:
         return {"error": f"F2 profile unavailable: {exc}"}, 503
+    scheme = head.get("scheme", "f2")
+    if scheme not in ("f2", "f2s"):
+        return {"error": f"unknown head scheme {scheme!r}; retrain the profile", "retrain": True}, 409
     if head.get("cohortSha256") != st["cohortSha256"]:
-        return {"error": "this F2 head was trained on another cohort; retrain the profile", "retrain": True}, 409
+        return {"error": f"this {scheme.upper()} head was trained on another cohort; retrain the profile", "retrain": True}, 409
+    if scheme == "f2s":
+        try:
+            sst = _f2s_state()
+        except Exception as exc:
+            return {"error": f"F2S profile unavailable: {exc}"}, 503
+        if head.get("f2sCohortSha256") != sst["cohortSha256"] or tuple(head.get("sizes") or ()) != F2S_SIZES:
+            return {"error": "this F2S head was trained on another F2S cohort or other sizes; retrain the profile",
+                    "retrain": True}, 409
     windows = to_window_array(payload["windows"])
     proba = clf.predict_proba(_f2_embed(windows))
     mean_score = float(np.mean(proba[:, 1])) if len(proba) else 0.0
     threshold = float(payload.get("threshold", 0.65))
     return {
-        "ok": True, "model_loaded": True, "headScheme": "f2",
+        "ok": True, "model_loaded": True, "headScheme": scheme,
         "prediction": proba.tolist(),
         "genuineScore": mean_score,
         "threshold": threshold,
@@ -1515,9 +1620,9 @@ def dispatch_train(body):
     original single-model path, chosen by the payload."""
     if body and body.get("actions") is not None:
         return train_user_actions_payload(body)
-    if body and body.get("headScheme") not in (None, "s1", "f2"):
+    if body and body.get("headScheme") not in (None, "s1", "f2", "f2s"):
         return {"error": f"unknown headScheme {body.get('headScheme')!r}"}, 400
-    if body and body.get("headScheme") == "f2":
+    if body and body.get("headScheme") in ("f2", "f2s"):
         return train_user_f2_payload(body)
     if body and body.get("thresholdScheme") == "leave-one-sample-out":
         return train_user_loso_payload(body)

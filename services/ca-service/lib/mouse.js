@@ -78,7 +78,14 @@ const THRESHOLD_SOURCE = "leave-one-sample-out";
 const VOTE_N = 60;
 const VOTE_K = 33;
 // The model the threshold and vote run on: "f2" (frozen network + per-user head) or "s1" (per-user
-// fine-tuned networks).
+// fine-tuned networks). "f2s" (the same head fitted on the user's windows at five movement sizes, model-api
+// train_user_f2_payload) is built and validated but NOT adopted: under the rule pre-registered on 30 Nov 2026
+// (COORDINATION.md) it removed the size effect (FRR at twice the movement 11.7% against F2's 65.0%) but let in more
+// impostors (FAR 17.6% against 9.3%, limit 14.3%; services/model-api/analysis/phase7/run_f2s.py,
+// artifacts/phase7/f2s_result.txt). A second pre-registered test with the sizes 0.71 to 1.41 only (F2S-N,
+// f2s_n_result.txt) was not adopted either: with impostors rescaled to the user's step it let in 14.5% against F2's
+// 12.5%. Changing this constant changes MOUSE_DECISION_VERSION, and every profile is then
+// rebuilt from its stored samples (checkMouse / mouseStatus queue it; scripts/retrain_mouse_profiles.js does all).
 const MOUSE_HEAD_SCHEME = "f2";
 // The frozen network the heads are trained on: "sm" = the FCN trained with SapiMouse's own settings
 // (adopted 2026-10-22, docs/recovery/RESULTS_FS.md). A head trained on another network's embedding
@@ -719,9 +726,9 @@ async function retrainMouse(userId, extra = {}) {
     modality: "mouse",
     thresholdScheme: THRESHOLD_SOURCE,
     sampleWindows: SAMPLE_WINDOWS,
-    ...(MOUSE_HEAD_SCHEME === "f2"
-      ? { headScheme: "f2" }
-      : { overlapGap: Math.ceil(MOUSE_WINDOW_SIZE / WINDOW_STRIDE), epochs: 15, batchSize: 32 }),
+    ...(MOUSE_HEAD_SCHEME === "s1"
+      ? { overlapGap: Math.ceil(MOUSE_WINDOW_SIZE / WINDOW_STRIDE), epochs: 15, batchSize: 32 }
+      : { headScheme: MOUSE_HEAD_SCHEME }),
   });
   const loso = result.losoScorePercentiles || {};
   const threshold = Number(loso[String(THRESHOLD_PERCENTILE)]);
@@ -1049,6 +1056,7 @@ module.exports = {
   RECENT_WINDOW_COUNT,
   MOUSE_FEATURES,
   MOUSE_FEATURE_VERSION,
+  MOUSE_HEAD_SCHEME,
   MOUSE_DECISION_VERSION,
   VOTE_N,
   VOTE_K,

@@ -43,7 +43,7 @@ const stub = http.createServer((req, res) => {
     let body = "";
     req.on("data", (c) => { body += c; }).on("end", () => {
       const b = JSON.parse(body);
-      trained.push({ userId: b.userId, positiveWindows: b.positiveWindows });
+      trained.push({ userId: b.userId, positiveWindows: b.positiveWindows, headScheme: b.headScheme, thresholdScheme: b.thresholdScheme });
       const pct = { 1: 0.01, 2: 0.02, 5: 0.05, 10: 0.1, 15: 0.15, 20: 0.3, 30: 0.4, 40: 0.5, 50: 0.6 };
       res.end(JSON.stringify({ ok: true, modelPath: `/models/user-${b.userId}/mouse_model`, balancedAccuracy: 0.9,
         losoScorePercentiles: pct, enrolScorePercentiles: pct, losoScores: b.positiveWindows.map(() => 0.5), modelSha256: "stub" }));
@@ -154,6 +154,46 @@ test("once the profile exists, enrolment is closed until a reset", async () => {
   const again = await enrol(3003, sample("enrol again"));
   assert.equal(again.status, 202, JSON.stringify(again.d));
   assert.equal(again.d.samplesOnFile, 1);
+});
+
+test("the decision version names the head scheme, the network and the vote", () => {
+  assert.ok(["f2", "f2s", "s1"].includes(mouse.MOUSE_HEAD_SCHEME), mouse.MOUSE_HEAD_SCHEME);
+  assert.equal(mouse.MOUSE_DECISION_VERSION, `${mouse.MOUSE_HEAD_SCHEME}-sm-loso-p20-33of60`);
+});
+
+// A new head scheme (F2S, 30 Nov 2026) changes MOUSE_DECISION_VERSION. Every profile of the previous rule must then be
+// rebuilt from its stored samples with the current scheme, never scored against the new vote.
+test("a profile built under an earlier decision rule is rebuilt from its stored samples with the current head scheme", async () => {
+  const sub = 3005;
+  const ready = async () => {
+    let st = {};
+    for (let i = 0; i < 100 && !st.enrolled; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      st = (await call("GET", `/v1/mouse/status/${sub}`, sub)).d;
+    }
+    return st;
+  };
+  for (let i = 0; i < 8; i++) assert.equal((await enrol(sub, sample(`rule ${i}`))).status, 202);
+  assert.equal((await ready()).enrolled, true, `the profile was not built:\n${log.slice(-2000)}`);
+  const first = trained.filter((t) => t.userId === sub);
+  assert.equal(first.length, 1);
+  assert.equal(first[0].headScheme, mouse.MOUSE_HEAD_SCHEME === "s1" ? undefined : mouse.MOUSE_HEAD_SCHEME);
+  assert.equal(first[0].thresholdScheme, "leave-one-sample-out");
+
+  const rw = new Database(DB_PATH);
+  try { rw.prepare("UPDATE mouse_profiles SET decision_version = 'f2-sm-loso-p20-33of60-earlier' WHERE user_id = ?").run(sub); } finally { rw.close(); }
+  const chk = await call("POST", "/v1/mouse/check", sub, { windows: sample("use after the change").slice(0, 60) });
+  assert.equal(chk.status, 422, JSON.stringify(chk.d));
+  assert.equal(chk.d.retrain, true);
+  assert.equal(chk.d.training, true, "the rebuild is queued, not asked of the user");
+  assert.match(chk.d.error, /being rebuilt for the current decision rule/);
+  assert.equal((await ready()).enrolled, true, `the profile was not rebuilt:\n${log.slice(-2000)}`);
+  const all = trained.filter((t) => t.userId === sub);
+  assert.equal(all.length, 2, "one rebuild");
+  assert.deepEqual(all[1].positiveWindows, first[0].positiveWindows, "from the same stored samples");
+  assert.equal(all[1].headScheme, first[0].headScheme);
+  assert.equal(rows(DB_PATH, "SELECT decision_version FROM mouse_profiles WHERE user_id = ?", sub)[0].decision_version,
+    mouse.MOUSE_DECISION_VERSION);
 });
 
 // The owner's samples of 2026-09-19 in miniature: 34 begins with the last 94 steps of 33, 35 is 34 recorded 109 steps

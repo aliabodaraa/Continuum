@@ -47,6 +47,29 @@ representation, its Table I; Experiment A found no richer representation measura
   `f2_head.json`; no per-user network is trained or loaded, and an enrolment takes about 6 s through
   the training queue. `validate_f2.py` checks that serving reproduces protocol L's analysis code bit
   for bit (the cohort, the leave-one-sample-out scores and scores on held-out windows).
+- Per user (server, F2S, built 2026-11-30, NOT adopted; `headScheme: "f2s"` in `api.py`, selected by
+  `MOUSE_HEAD_SCHEME = "f2s"` in `lib/mouse.js`). F2 leans on movement size: windows that move about
+  twice as far as the enrolment are turned down, and impostors rescaled to the user's step size pass
+  more often. F2S keeps F2's frozen network, embedding, cohort mean and logistic head, but fits the head
+  on the user's 440 windows at five sizes (×0.5, 0.71, 1, 1.41, 2; every |dx|, |dy| multiplied and
+  rounded to a whole pixel, `api.rescale_windows`) against the same 880 cohort rows at each size
+  (`artifacts/mouse-fcn-a5/f2s_cohort.npz`, built by `build_f2s_cohort.py`; its size-1 rows are
+  `f2_cohort.npz`'s bit for bit). The threshold is the 20th percentile of all 2,200 leave-one-sample-out
+  scores: each held-out sample at every size, scored by a head refit without that sample's copies and
+  the 4 windows on each side. Prediction is F2's, on the raw windows; nothing is rescaled. The rule was
+  pre-registered in COORDINATION.md (30 Nov 2026) before any result, and `analysis/phase7/run_f2s.py`
+  evaluated it with the serving functions on the paper's protocol (19 development users, FS network,
+  60-window decisions, passkey at 33 low; `artifacts/phase7/f2s_result.txt`). F2 reproduced the paper
+  exactly (FAR 9.3%, FRR 10.0%). F2S held genuine users at other sizes (FRR 11.7% at ×2 and at ×0.5,
+  against F2's 65.0% and 55.0%; 6.7% at ×1), and its impostor acceptance no longer depended on size
+  (17.6% raw, 17.5% rescaled to the target's step). But it let in about twice as many impostors as F2
+  (17.6% against 9.3%, above the 14.3% the rule allowed, and above F2's 12.5% with impostors rescaled).
+  A second pre-registered test, F2S-N (the sizes ×0.71, 1 and 1.41 only, everything else the same;
+  `run_f2s.py --arm f2s-n`, `artifacts/phase7/f2s_n_result.txt`), met three of the four conditions
+  (FRR 6.7% at ×1, 31.7% at ×2, 35.0% at ×0.5; FAR 13.7% raw) but not the fourth: with impostors
+  rescaled to the target's step it let in 14.5% against F2's 12.5%. Neither was adopted, and the live
+  rule stays F2. `validate_f2s.py` checks the serving code against the rule written out independently,
+  and the refusal of heads trained on another cohort or other sizes.
 - Per user (server, S1, 2026-09-23 to 2026-09-26; still in `api.py`, selected by
   `MOUSE_HEAD_SCHEME = "s1"` in `lib/mouse.js`): base → `embedding` → Dense(2, softmax), `conv1` and
   `bn1` frozen, fine-tuned with Adam 3e-4, 15 epochs, batch 32, early stopping 6; negatives = 2 ×
