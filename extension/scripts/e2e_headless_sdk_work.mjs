@@ -30,6 +30,7 @@
 //   M. a small window: the session fills it and scrolls inside, the page does not overflow; its task can be done
 // The review of 2026-11-29 (its probe's scenarios P1-P4 kept here as regression checks):
 //   N. the article: "nine thousand", the number alone, answers how many cars cross the bridge
+//   T. the article: the opening's sentence up to its date ("The bridge finally opened in October 1961") is its answer too
 //   O. (P1) the session closed with "Continue later" while its model is being built: once built, the row leaves
 //      "building", the mouse is switched on and its checks are scored
 //   P. (P2) a lock while the work session's samples wait for the passkey, then the passkey: the row says the session is
@@ -655,6 +656,24 @@ try {
   });
   ok("N. the article: selecting \"nine thousand\" (the number alone) completes \"how many cars cross each day\"", goalsN.includes("cars") && carsDone === true && state.work === 3,
     `goals ${JSON.stringify(goalsN)}; cars done: ${carsDone}; ${state.work} work samples`);
+  }
+
+  if (want("T")) {
+  // ---- T. the article's sentence of the opening: its part up to the date, "The bridge finally opened in October 1961",
+  // is the answer too (the owner, 30 Nov, was refused that selection: only the whole sentence counted)
+  await load({ pad: 4, work: 2 });
+  await startSession();
+  let openTried = false, openDone = null;
+  await doWork(null, async (task, goal) => {
+    if (goal !== "open" || openTried) return doGoal(task, goal);   // a second try, if needed, as before (the whole sentence)
+    openTried = true;
+    await dragTo(await at('[data-wk-goal="open-a"]'), await at('[data-wk-goal="open-y"]'));
+    await sleep(200);
+    const g = (((await work(s)) || {}).goals || []).find((x) => x.id === "open");
+    openDone = !!g && /done/.test(g.cls);
+  });
+  ok("T. the article: selecting the sentence up to its date (\"The bridge finally opened in October 1961\") completes \"when the bridge opened\"",
+    openDone === true && state.work === 3, `open done: ${openDone}; ${state.work} work samples`);
   }
 
   if (want("O")) {

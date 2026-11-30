@@ -160,8 +160,9 @@ representation, its Table I; Experiment A found no richer representation measura
     under $40; the backpack with the most stars; the cheapest mug), then the checkout;
   - a mail inbox: drag the travel messages into their folder, plus two of three (star a bill, open a message and its
     link, archive a newsletter);
-  - a news article: select the sentence that says when the bridge opened, plus two of: double-click a name, select a
-    number, open a related article;
+  - a news article: select the sentence that says when the bridge opened (since 30 Nov any part of it that holds the
+    date counts too: the owner's "The bridge finally opened in October 1961" was refused), plus two of: double-click a
+    name, select a number, open a related article;
   - account settings: two goals of five (switches, a dropdown, radio buttons, a slider, a colour), then save.
   Nothing is highlighted, so the user searches, reads and decides as in his work. Every goal is verified from the
   app's state (the cart, the folders, the selected words, the saved values), so moving alone fills nothing. Orders,

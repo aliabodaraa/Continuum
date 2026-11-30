@@ -2315,8 +2315,12 @@
     function find(w) { for (var i = 0; i < words.length; i++) if (clean(words[i]) === w) return i; return -1; }
     // the words the goals are about, found in the text of the panel's language: the family name, the year, "nine thousand cars"
     var engIx = find(t("Nassar")), beganIx = find("1958"), carsA = find(t("nine")), carsB = carsA >= 0 ? carsA + 2 : -1, open = sent[4];
+    // the date in that sentence, "October 1961" (the year, and the month before it, in either language)
+    var yearIx = -1;
+    for (var yi = open[0]; yi <= open[1]; yi++) if (clean(words[yi]) === "1961") { yearIx = yi; break; }
     var hooks = {};
     hooks[open[0]] = "open-a"; hooks[open[1]] = "open-b";
+    if (yearIx > open[0]) hooks[yearIx] = "open-y";
     if (engIx >= 0) hooks[engIx] = "eng";
     if (beganIx >= 0) hooks[beganIx] = "began";
     if (carsA >= 0) { hooks[carsA] = "cars-a"; hooks[carsB] = "cars-b"; }
@@ -2362,12 +2366,15 @@
       return best;
     }
     function paintSel() { var lo = Math.min(anchor, focus), hi = Math.max(anchor, focus); spans.forEach(function (s, i) { s.classList.toggle("sel", anchor >= 0 && i >= lo && i <= hi); }); }
-    // the words selected, at the release: the sentence (a word more or less at either end), the number of cars ("nine
-    // thousand" is the answer, "about nine thousand cars a day" too)
+    // the words selected, at the release: the sentence (a word more or less at either end), or any part of it that holds
+    // its date (the owner, 30 Nov: "The bridge finally opened in October 1961" was refused, since only the whole sentence
+    // counted, though that part is the answer); the number of cars ("nine thousand" is the answer, "about nine thousand
+    // cars a day" too)
     function judge() {
       if (anchor < 0) return;
       var lo = Math.min(anchor, focus), hi = Math.max(anchor, focus);
       if (Math.abs(lo - open[0]) <= 1 && Math.abs(hi - open[1]) <= 1) flag.open = true;
+      if (yearIx > open[0] && lo >= open[0] - 1 && hi <= open[1] + 1 && lo <= yearIx - 1 && hi >= yearIx) flag.open = true;
       if (carsA >= 0 && lo >= carsA - 1 && lo <= carsA && hi >= carsA + 1 && hi <= carsB + 2) flag.cars = true;
       c.changed();
     }
