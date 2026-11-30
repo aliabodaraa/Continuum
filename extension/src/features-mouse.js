@@ -75,12 +75,35 @@
     return steps;
   }
 
+  // Steady sweeps (2026-11-30): a window of near-constant step size (sd / mean of the step lengths at most SWEEP_MAX_CV)
+  // with few speed bursts (at most SWEEP_MAX_BURSTS steps above 1.5 times the window's median step) is the pointer
+  // gliding with no aim, as when it is shaken to be found after a passkey. No enrolment task holds it, so a profile
+  // scores it as someone else's (the owner's turned down 91% of his own and locked him after every passkey, 30 Nov),
+  // and it says little of who moves (under 1% of the SapiMouse and Balabit impostors' windows;
+  // services/model-api/analysis/phase7/sweep_share.py). Neither scored nor trained on. Kept identical to
+  // sdk/js/mouse-features.js.
+  var SWEEP_MAX_CV = 0.6;
+  var SWEEP_MAX_BURSTS = 6;
+  function isSteadySweep(win) {
+    var n = win.length, mags = new Array(n), sum = 0, i;
+    for (i = 0; i < n; i++) { mags[i] = Math.hypot(win[i][0], win[i][1]); sum += mags[i]; }
+    var mean = sum / n;
+    if (!(mean > 0)) return false;
+    var ss = 0;
+    for (i = 0; i < n; i++) ss += (mags[i] - mean) * (mags[i] - mean);
+    if (Math.sqrt(ss / n) / mean > SWEEP_MAX_CV) return false;
+    var med = mags.slice().sort(function (a, b) { return a - b; })[Math.floor((n - 1) / 2)], bursts = 0;
+    for (i = 1; i < n - 1; i++) if (mags[i] > mags[i - 1] && mags[i] >= mags[i + 1] && mags[i] > med * 1.5) bursts++;
+    return bursts <= SWEEP_MAX_BURSTS;
+  }
+
   function stepsToWindows(steps) {
     if (steps.length < WINDOW_SIZE) return [];
     var windows = [];
     for (var s = 0; s + WINDOW_SIZE <= steps.length; s += WINDOW_STRIDE) {
       var win = steps.slice(s, s + WINDOW_SIZE);
-      if (windowPathLength(win) >= MIN_WINDOW_PATH) windows.push(win);   // skip near-static (idle/scroll) windows
+      // skip near-static (idle/scroll) windows, and steady sweeps (isSteadySweep, above)
+      if (windowPathLength(win) >= MIN_WINDOW_PATH && !isSteadySweep(win)) windows.push(win);
     }
     return windows;
   }
@@ -99,6 +122,7 @@
   globalThis.ContinuumMouseFeatures = {
     eventsToSteps: eventsToSteps,
     stepsToWindows: stepsToWindows,
+    isSteadySweep: isSteadySweep,
     fromRetired7: fromRetired7,
     WINDOW_SIZE: WINDOW_SIZE,
     WINDOW_STRIDE: WINDOW_STRIDE,

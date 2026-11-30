@@ -75,6 +75,33 @@
     return s;
   }
 
+  // Steady sweeps (2026-11-30). A window whose steps keep a near-constant size (variability, sd / mean of the step
+  // lengths, at most SWEEP_MAX_CV) with few speed bursts (at most SWEEP_MAX_BURSTS steps that peak above 1.5 times the
+  // window's median step) is a sweep: the pointer glides with no aim, as when it is shaken to be found after a passkey.
+  // No enrolment task holds such movement, so a profile scores it as someone else's: the owner's work-session profile
+  // turned down 91% of his own sweep windows and locked him at the start of use and after every passkey (30 Nov; with
+  // this rule a replay of that morning keeps none of its nine locks). Sweeps tell little of who moves: under 1% of the
+  // impostors' windows are sweeps (the 20 held-out SapiMouse users 0.8%, the 10 Balabit users 0.7%;
+  // services/model-api/analysis/phase7/sweep_share.py), against 12% of the owner's ordinary use of 22-24 Nov, which
+  // then waits a few seconds longer for a verdict. So, as near-still windows, they are neither scored nor trained on.
+  // Kept identical to extension/src/features-mouse.js.
+  const SWEEP_MAX_CV = 0.6;
+  const SWEEP_MAX_BURSTS = 6;
+  function isSteadySweep(win) {
+    const n = win.length, mags = new Array(n);
+    let sum = 0;
+    for (let i = 0; i < n; i++) { mags[i] = Math.hypot(win[i][0], win[i][1]); sum += mags[i]; }
+    const mean = sum / n;
+    if (!(mean > 0)) return false;
+    let ss = 0;
+    for (let i = 0; i < n; i++) ss += (mags[i] - mean) * (mags[i] - mean);
+    if (Math.sqrt(ss / n) / mean > SWEEP_MAX_CV) return false;
+    const med = mags.slice().sort((a, b) => a - b)[Math.floor((n - 1) / 2)];
+    let bursts = 0;
+    for (let i = 1; i < n - 1; i++) if (mags[i] > mags[i - 1] && mags[i] >= mags[i + 1] && mags[i] > med * 1.5) bursts++;
+    return bursts <= SWEEP_MAX_BURSTS;
+  }
+
   function stepsToWindows(steps) {
     if (steps.length < WINDOW_SIZE) return [];
     const windows = [];
@@ -84,8 +111,9 @@
       // identity — everyone's "almost still" looks alike — so scoring it only feeds noise
       // into the verdict and drags it toward a false lock. The extension has filtered these
       // since the mouse channel began enforcing; the SDK never did, which is one reason the
-      // same model behaves worse here. Kept identical to extension/src/features-mouse.js.
-      if (windowPathLength(win) >= MIN_WINDOW_PATH) windows.push(win);
+      // same model behaves worse here. Steady sweeps are skipped too (isSteadySweep, above).
+      // Kept identical to extension/src/features-mouse.js.
+      if (windowPathLength(win) >= MIN_WINDOW_PATH && !isSteadySweep(win)) windows.push(win);
     }
     return windows;
   }
@@ -137,6 +165,7 @@
   window.mouseFeatures = {
     eventsToSteps,
     stepsToWindows,
+    isSteadySweep,
     createMouseTracker,
     WINDOW_SIZE,
     WINDOW_STRIDE,

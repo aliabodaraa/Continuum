@@ -209,7 +209,10 @@ option — a rise in these is either an outage or someone arranging one.
   paper SapiMouse, Antal, Fejér & Buza, IEEE SACI 2021).
 - **Feature vector F=2:** `[|dx|, |dy|]` in pixels per step (`FEATURE_VERSION a5-absdxdy-v1`),
   50-step windows, stride 10; idle > 0.5 s splits the stream, zero-displacement moves are dropped,
-  near-static windows skipped. Browser and training extractors are value-identical.
+  near-static windows skipped. Browser and training extractors are value-identical, except that since 2026-11-30 the
+  browser ones (SDK and extension, identical) also skip steady sweeps: step variability (sd / mean) at most 0.6 with at
+  most 6 speed bursts, the pointer gliding with no aim, which no enrolment task holds and which locked the owner after
+  every passkey; under 1% of impostors' windows are sweeps (docs/MOUSE_MODALITY.md).
 - **Model (F2, protocol L; deployed 2026-09-26):** SapiMouse's FCN (`artifacts/mouse-fcn-a5`,
   identification-trained on 100 users) stays frozen; per user, `api.py` fits a logistic head on its
   `embedding` (centred on a cohort mean, L2-normalised) against 880 rows of a fixed cohort

@@ -24,9 +24,13 @@ representation, its Table I; Experiment A found no richer representation measura
 
 - Idle gaps > 0.5 s reset the stream; zero-displacement moves (not clicks) are dropped.
 - Windows: 50 steps, stride 10; a window whose normalised path (sum of hypot(|dx|/1920, |dy|/1920),
-  clipped) is below 0.08 is skipped.
+  clipped) is below 0.08 is skipped. Since 2026-11-30 the browser also skips a steady sweep: a window whose step
+  lengths vary little (sd / mean at most 0.6) with at most 6 speed bursts (steps above 1.5 times its median step).
 - Identical in `sdk/js/mouse-features.js`, `extension/src/features-mouse.js` and
-  `services/model-api/preprocess_mouse.py` / `repr_arch_study.py` (value-for-value parity check).
+  `services/model-api/preprocess_mouse.py` / `repr_arch_study.py` (value-for-value parity check), except the sweep
+  rule, which only the two browser extractors apply (`extension/scripts/unit_features_sweep.mjs` checks that they
+  agree); the training extractor keeps sweeps, so the base model and the published experiments stand as run, and
+  under 1% of the SapiMouse windows are sweeps.
 
 ## Model
 
@@ -187,6 +191,20 @@ representation, its Table I; Experiment A found no richer representation measura
   (`extension/scripts/e2e_headless_sdk_work.mjs`, English and Arabic; `services/ca-service/test/enrolWork.test.js`,
   SQLite and PostgreSQL). Not measured yet: a person's samples from the session. The reading rule is fixed in
   COORDINATION.md before the owner's enrolment is read.
+- Steady sweeps are not scored (2026-11-30). The owner's first work-session profile (threshold 0.67) locked him at the
+  start of use and after every passkey: nine locks in about twenty minutes. Every decision used the new profile, and
+  most of his checks scored high (window medians 0.85-0.96); the locks came from stretches of steady movement, the
+  pointer gliding at a near-constant speed with no aim (in one check 92% of the steps sideways, none up or down), as
+  when it is shaken to be found after a passkey. Step size did not separate them (median 7 px in a rejected and in an
+  accepted check). Windows of step variability at most 0.6 with at most 6 speed bursts: none of his eight samples'
+  windows hold such movement (2%), his profile turned down 91% of them against 28% of his other windows that morning,
+  they were 3% of his ordinary use of 22-24 Nov by a stricter test and 12% by this one, and under 1% of the impostors'
+  windows (the 20 held-out SapiMouse users 0.8%, the 10 Balabit users 0.7%, at most 6.6% for one user;
+  `services/model-api/analysis/phase7/sweep_share.py`). Left unscored (and untrained on) as near-still windows are, a
+  replay of that morning's 75 checks keeps none of the nine locks (10 checks wait for more windows instead), at the
+  cost of a few seconds more before a verdict; an impostor must still aim and click to act on a page, and those windows
+  are scored. Decided on one person's morning, after his locks were seen: the reading rule of 30 Nov is amended in
+  COORDINATION.md before it is read.
 - The pad (`sdk/guard.js` `mouseTasks`, 2026-11-24) asks for short tasks in place of one dot to chase, in shuffled
   rounds of nine kinds: click a dot near or far, click numbers in a row, double-click a word, select words by
   dragging, drag a handle along a bar (across or down), click a thin bar at a mark, follow a text with the pointer,

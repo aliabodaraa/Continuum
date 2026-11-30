@@ -139,7 +139,10 @@ try {
 
   // ---- 1. signed in
   await load();
-  for (let i = 0; i < 6 && state.mouseChecks === 0; i++) await move(s, 200);
+  // since 2026-11-30 steady sweeps make no window (sdk/js/mouse-features.js isSteadySweep): this walk's steps are of
+  // uniform size (4-29 px, variability about 0.44), so part of its windows count as sweeps and its first 60 windows take
+  // more steps than they did
+  for (let i = 0; i < 14 && state.mouseChecks === 0; i++) await move(s, 200);
   await move(s, 120);
   const rows1 = await ev(s, ROWS), m1 = await ev(s, MODAL);
   ok("1. signed in: mouse checks run and the panel shows the vote", state.mouseChecks > 0 && rows1.some((r) => /low · locks at 33/.test(r)), `${state.mouseChecks} checks, ${JSON.stringify(rows1)}`);
@@ -188,7 +191,10 @@ try {
 
   // ---- 5. gateway mode is unchanged
   await load({}, true);
-  for (let i = 0; i < 6 && state.mouseChecks === 0; i++) await move(s, 200);
+  // since 2026-11-30 steady sweeps make no window (sdk/js/mouse-features.js isSteadySweep): this walk's steps are of
+  // uniform size (4-29 px, variability about 0.44), so part of its windows count as sweeps and its first 60 windows take
+  // more steps than they did
+  for (let i = 0; i < 14 && state.mouseChecks === 0; i++) await move(s, 200);
   state.authed = false;
   const g0 = state.mouseChecks;
   await move(s, 150);
