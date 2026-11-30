@@ -21,13 +21,10 @@
 //   3. the last sample: the SDK waits for the model (polls the status) and then shows the trained profile
 //   4. a trained profile: "+ train" shows the trained state and the reset, no pad, and sends nothing
 //   5. the server answers already_enrolled to a sample: the recorder stops and the trained state shows
-//   6. more samples for a trained profile (2026-11-25): "Add samples" asks for the passkey, takes the server's grant for
-//      it, and the pad then sends four samples with the grant; the mouse is not judged while that pad is open; after the
-//      fourth the samples wait and the screen asks for the passkey again (2026-11-26): not given, nothing reaches the
-//      model and the mouse is judged as before; given, the model is rebuilt and the trained screen is back
-//   7. the grant runs out before the samples are finished: the trained screen says so
-//   8. the samples waited too long and were removed before the confirmation: the trained screen says so
-//   9. the samples all wait already when "Add samples" is pressed: the confirmation is next, no pad
+//   6. more samples for a trained profile: "Add samples" asks for the passkey and opens the top-up; since 2026-11-30 its
+//      samples are the work session's guided tasks, never the pad (the pad's top-up of 25-26 Nov is gone, and the server
+//      refuses a pad sample to a trained profile); the mouse is not judged while the tasks are on screen, and is again
+//      once they are closed. The whole top-up (four tasks, the passkey again, the rebuild) is e2e_headless_sdk_work.mjs U.
 //
 //   node extension/scripts/e2e_headless_sdk_mouse.mjs [screenshot dir]     (GUARD_FILE=<path> tests another copy of guard.js)
 //   PAD_MEASURE_ONLY=1: only the robot's measurement (two pads of seven samples), to compare two copies of guard.js;
@@ -53,7 +50,8 @@ const ok = (n, c, d) => { console.log((c ? "  PASS  " : "  FAIL  ") + n + (d ? "
 // ---- what the "server" says, set by each step
 let state, look = { lang: "en", theme: "light" };
 const fresh = (over) => ({ enrolled: false, training: false, onFile: 0, statusPolls: 0, trainingPollsLeft: 0, enrolls: [], enrollAnswer: null,
-  verifies: 0, topUps: [], grant: null, topUpAdded: 0, confirms: [], committed: 0, checks: 0, ...over });
+  verifies: 0, topUps: [], topUpOpen: false, topUpAdded: 0, confirms: [], committed: 0, checks: 0, ...over });
+const topUpOf = () => ({ open: true, until: Date.now() + 3600000, added: state.topUpAdded, needed: 4, ready: state.topUpAdded >= 4, mode: "work", sampleWindows: 55 });
 function api(p, method, body) {
   if (p === "/v1/sdk/onboarding") return { passkey: true, keystroke: true, mouse: state.enrolled, keystrokeTraining: false };
   if (p === "/v1/sdk/lock/status") return { locked: false };
@@ -65,37 +63,27 @@ function api(p, method, body) {
     state.statusPolls++;
     if (state.training && state.trainingPollsLeft-- <= 0) { state.training = false; state.enrolled = true; }
     return { enrolled: state.enrolled, training: state.training, samplesOnFile: Math.min(8, state.onFile), samplesRequired: 8, sampleWindows: 55,
-      totalWindows: state.onFile * 55, needWindows: 440, voteN: 60, voteK: 33, topUpSamples: 4, topUpAdded: state.topUpAdded };
+      totalWindows: state.onFile * 55, needWindows: 440, voteN: 60, voteK: 33, topUpSamples: 4, topUpAdded: state.topUpOpen ? state.topUpAdded : 0,
+      topUpOpen: state.topUpOpen, topUp: state.topUpOpen ? topUpOf() : null, topUpMode: "work" };
   }
-  // the passkey (the page's WebAuthn library is a stand-in here) and the grant it buys for a top-up, as the gateway
+  // the passkey (the page's WebAuthn library is a stand-in here), and the top-up it opens for an hour, as the gateway and
+  // ca-service since 2026-11-30 (its samples: the work session's tasks)
   if (p === "/v1/sdk/passkey/auth/options") return { challengeId: "c1", challenge: "x" };
   if (p === "/v1/sdk/passkey/auth/complete") { state.verifies++; return { verified: true, stepUpToken: "step-" + state.verifies }; }
   if (p === "/v1/sdk/mouse/topup") {
     state.topUps.push(body.stepUpToken || null);
     if (body.stepUpToken !== "step-" + state.verifies) return { __status: 403, error: "passkey_required" };
-    state.grant = "grant-" + state.verifies;
-    return { ok: true, topUpToken: state.grant, expiresInMs: 900000 };
+    state.topUpOpen = true; state.topUpAdded = 0;
+    return { ok: true, topUpToken: "grant-" + state.verifies, expiresInMs: 3600000, maxSamples: 8, open: true, topUp: topUpOf() };
   }
   if (p === "/v1/sdk/mouse/enroll") {
     state.enrolls.push({ windows: body.windows || [], at: Date.now(), topUpToken: body.topUpToken || null });
     if (state.enrollAnswer) return { ...state.enrollAnswer };
-    if (state.enrolled) {   // a trained profile: a sample only with the grant; four of them wait for the confirmation
-      if (!state.grant || body.topUpToken !== state.grant) return { __status: 409, ok: false, error: "already_enrolled" };
-      if (state.topUpAdded >= 4) return { __status: 409, ok: false, error: "topup_full", topUp: { added: 4, needed: 4 } };
-      state.topUpAdded++;
-      return { ok: true, trained: true, topUp: { added: state.topUpAdded, needed: 4 } };
-    }
+    // a trained profile takes no pad sample, top-up or not (its top-up's samples are the work session's tasks)
+    if (state.enrolled) return { __status: 409, ok: false, error: "already_enrolled" };
     state.onFile++;
     if (state.onFile >= 8) { state.training = true; return { ok: true, trained: false, training: true, samplesOnFile: 8, samplesRequired: 8, sampleWindows: 55, totalWindows: 440 }; }
     return { ok: true, trained: false, samplesOnFile: state.onFile, samplesRequired: 8, sampleWindows: 55, totalWindows: state.onFile * 55 };
-  }
-  // the end of a top-up: only with the step-up token of a passkey verified after the samples
-  if (p === "/v1/sdk/mouse/topup/confirm") {
-    state.confirms.push(body.stepUpToken || null);
-    if (body.stepUpToken !== "step-" + state.verifies) return { __status: 403, error: "passkey_required" };
-    if (state.topUpAdded < 4) return { __status: 409, ok: false, error: "topup_incomplete", topUp: { added: state.topUpAdded, needed: 4 } };
-    state.committed += state.topUpAdded; state.topUpAdded = 0; state.training = true; state.trainingPollsLeft = 2;
-    return { ok: true, trained: true, training: true };
   }
   if (p === "/v1/sdk/mouse/check") { state.checks++; return { ok: true, checked: false }; }
   return {};
@@ -343,17 +331,9 @@ try {
   await move(s, 700);
   ok("…and the recorder has stopped", n6 === 1 && state.enrolls.length === n6, `${n6} then ${state.enrolls.length} sent`);
 
-  // ---- 6. more samples for a trained profile
+  // ---- 6. more samples for a trained profile: the passkey, then the work session's guided tasks, never the pad
   const TRAINED = "Your mouse movement is trained";
   const trainedScreen = (s2) => waitFor(s2, `(${WIZ}) && (${WIZ}).title === '${TRAINED}' && !(${WIZ}).pad`, 15000);
-  const openTopUp = async () => {
-    await clickIn(s, ADD);
-    await trainedScreen(s);
-    const label = await ev(s, `(() => { const b = (${SH}).querySelector('#madd'); return b ? b.textContent : null; })()`);
-    await clickIn(s, "#madd");
-    const pad = await waitFor(s, `!!(${SH}).querySelector('#cpad[data-topup="mouse"] .tk-stage[data-kind]')`, 8000);
-    return { label, pad };
-  };
   await load({ enrolled: true, onFile: 8 });
   // the mouse switch of the panel (the second of the two switches): the loads above, with no profile, left it off, and
   // the SDK remembers the choice
@@ -365,79 +345,23 @@ try {
     await sleep(1800);
   }
   const judged = state.checks;   // the live guard checks this movement (the profile exists)
-  const t6 = await openTopUp();
-  ok("6. a trained profile offers \"Add samples\" beside the reset", t6.label === "Add samples", String(t6.label));
-  ok("…pressing it asks for the passkey, takes the server's grant for it, and opens the pad", t6.pad && state.verifies === 1 && state.topUps.length === 1 && state.topUps[0] === "step-1",
-    `pad ${t6.pad}, ${state.verifies} passkey, grant asked with ${JSON.stringify(state.topUps)}`);
-  const head6 = await ev(s, `((${SH}).querySelector('#mhead') || {}).textContent`);
-  ok("…which counts the top-up's own samples", head6 === "Extra sample 1 of 4", String(head6));
-  await shot(s, "en-light-topup");
-  const checks6 = state.checks;
-  await work(s, 3, 60);
-  const head6b = await ev(s, `((${SH}).querySelector('#mhead') || {}).textContent`);
-  await work(s, 4, 60);
-  const READY = "Your samples are ready";
-  const readyScreen = (s2) => waitFor(s2, `(${WIZ}) && (${WIZ}).title === '${READY}' && !(${WIZ}).pad`, 15000);
-  const noteNow = () => ev(s, `(() => { const ov = ${OPEN}; const e = ov && ov.querySelector('.card .e'); return e && getComputedStyle(e).display !== 'none' ? e.textContent : ''; })()`);
-  const ready6 = await readyScreen(s);
-  const during6 = state.checks - checks6;
-  ok("…four samples go with the grant, one at a time", state.enrolls.length === 4 && state.enrolls.every((e) => e.topUpToken === "grant-1") && head6b === "Extra sample 4 of 4",
-    `${state.enrolls.length} samples, grants ${[...new Set(state.enrolls.map((e) => e.topUpToken))].join(",")}, after three: ${head6b}`);
-  ok("…the mouse is judged before the top-up and not while its pad is open", judged > 0 && during6 === 0, `${judged} checks before, ${during6} during`);
-  ok("…after the fourth the samples wait: the screen asks for the passkey again, and the model is as it was", ready6 && state.verifies === 1 && state.confirms.length === 0
-    && state.committed === 0 && state.topUpAdded === 4 && !state.training, `${JSON.stringify(await wiz(s))}; ${state.verifies} passkey so far, ${state.committed} samples in the model`);
-  await shot(s, "en-light-topup-confirm");
-  // someone else finished the samples: no passkey, so nothing of them reaches the model, and their movement is judged
-  await ev(s, "window.__passkey = 'cancel'; true");
-  await clickIn(s, "#mconf");
-  await sleep(1200);
-  const w6c = await wiz(s), note6c = await noteNow();
-  ok("…the passkey not given at the end: the server is not asked, nothing reaches the model, and the reason shows", !!w6c && w6c.title === READY && !!note6c && state.confirms.length === 0
-    && state.committed === 0 && state.topUpAdded === 4, `asked ${state.confirms.length} times, ${state.committed} in the model, note: ${note6c}`);
-  const checks6w = state.checks;
-  ok("…and the mouse is judged again while the confirmation waits", (await moveUntilChecked(s, checks6w)) > 0, `${state.checks - checks6w} checks`);
-  await ev(s, "window.__passkey = 'ok'; true");
-  await clickIn(s, "#mconf");
-  const back6 = await trainedScreen(s);
-  ok("…the passkey given: its own step-up token goes with the confirmation and the samples reach the model", state.verifies === 2 && state.confirms.length === 1 && state.confirms[0] === "step-2"
-    && state.committed === 4, `confirmed with ${JSON.stringify(state.confirms)}, ${state.committed} in the model`);
-  ok("…the model is rebuilt and the trained screen is back", back6, JSON.stringify(await wiz(s)));
-  await clickIn(s, "#mdone");
-  const checks6c = state.checks, t6c = Date.now();
-  ok("…and the mouse is judged again once it is closed", (await moveUntilChecked(s, checks6c)) > 0, `${state.checks - checks6c} checks in ${Date.now() - t6c} ms; panel: ${JSON.stringify(await ev(s, ROWS))}`);
-
-  // ---- 7. the grant runs out before the samples are finished
-  await load({ enrolled: true, onFile: 8 });
-  const t7 = await openTopUp();
-  await work(s, 1, 30);
-  state.grant = null;   // on the server the quarter of an hour is over
-  await work(s, 2, 30);
-  await trainedScreen(s);
-  const note7 = await ev(s, `(() => { const ov = ${OPEN}; const e = ov && ov.querySelector('.card .e'); return e && getComputedStyle(e).display !== 'none' ? e.textContent : ''; })()`);
-  ok("7. the grant ran out before the samples were finished: the trained screen says so", t7.pad && state.enrolls.length === 2 && /ran out/.test(note7), `${state.enrolls.length} sent; note: ${note7}`);
-
-  // ---- 8. the samples waited too long and were removed before the confirmation
-  await load({ enrolled: true, onFile: 8 });
-  await openTopUp();
-  await work(s, 4, 60);
-  await readyScreen(s);
-  state.topUpAdded = 0;   // on the server the sitting is over
-  await clickIn(s, "#mconf");
-  const back8 = await trainedScreen(s);
-  const note8 = await noteNow();
-  ok("8. the samples were removed before the confirmation: the trained screen says so, and the model is as it was", back8 && /waited too long/.test(note8) && state.committed === 0 && !state.training,
-    `note: ${note8}; ${state.committed} in the model`);
-
-  // ---- 9. all the samples wait already (the window was closed before the confirmation)
-  await load({ enrolled: true, onFile: 8, topUpAdded: 4 });
   await clickIn(s, ADD);
   await trainedScreen(s);
+  const label6 = await ev(s, `(() => { const b = (${SH}).querySelector('#madd'); return b ? b.textContent : null; })()`);
+  ok("6. a trained profile offers \"Add samples\" beside the reset", label6 === "Add samples", String(label6));
   await clickIn(s, "#madd");
-  const ready9 = await readyScreen(s);
-  await clickIn(s, "#mconf");
-  const back9 = await trainedScreen(s);
-  ok("9. the samples all wait already: the confirmation is next, with a passkey of its own, and no sample is asked for", ready9 && back9 && state.enrolls.length === 0 && state.verifies === 2
-    && state.confirms[0] === "step-2" && state.committed === 4, `${state.verifies} passkeys, ${state.enrolls.length} samples sent, ${state.committed} in the model`);
+  const tasks6 = await waitFor(s, `!!(${SH}).querySelector('#cwork[data-topup="mouse"]')`, 8000);
+  ok("…pressing it asks for the passkey, opens the top-up with its step-up token, and the guided tasks come, not the pad",
+    tasks6 && state.verifies === 1 && state.topUps.length === 1 && state.topUps[0] === "step-1" && state.topUpOpen && !(await ev(s, `!!(${SH}).querySelector('#cpad')`)),
+    `tasks ${tasks6}, ${state.verifies} passkey, opened with ${JSON.stringify(state.topUps)}`);
+  await shot(s, "en-light-topup");
+  const checks6 = state.checks;
+  await move(s, 1300); await sleep(1800); await move(s, 1300); await sleep(1800);
+  ok("…the mouse is judged before the top-up and not while its tasks are on screen; no pad sample is sent", judged > 0 && state.checks === checks6 && state.enrolls.length === 0,
+    `${judged} checks before, ${state.checks - checks6} during, ${state.enrolls.length} pad samples`);
+  await clickIn(s, "#cwork .wk-later");
+  const checks6c = state.checks, t6c = Date.now();
+  ok("…and once they are closed the mouse is judged again", (await moveUntilChecked(s, checks6c)) > 0, `${state.checks - checks6c} checks in ${Date.now() - t6c} ms; panel: ${JSON.stringify(await ev(s, ROWS))}`);
   ok("no script error on the page in the whole run", errors.length === 0, errors.slice(0, 3).join(" | "));
 } catch (e) {
   if (!(e instanceof Measured)) ok("run completed", false, e.message);   // PAD_MEASURE_ONLY ends there

@@ -49,8 +49,9 @@ router.post("/topup", requireAuth, requireFreshPasskey, async (req, res, next) =
     const r = await ca.mouseTopUp(req.session.userId, stepUpToken);
     if (r.status !== 200 || !r.data || !r.data.topUpToken) return res.status(r.status === 200 ? 502 : r.status).json(r.data || {});
     req.session.topUp = { ...(req.session.topUp || {}), mouse: { token: r.data.topUpToken, until: Date.now() + Number(r.data.expiresInMs || 0) } };
-    // open (2026-11-27): Continuum collects this top-up's samples from the user's ordinary use, so the page shows how
-    // far that is and needs no pad. The grant itself still never reaches the page.
+    // open (2026-11-27): the top-up is open at Continuum for an hour, and `topUp` says how far it is. Since 2026-11-30
+    // its samples are the work session's tasks, which the page sends to /enroll with `source: "work"` (below); from
+    // 27 Nov until then Continuum collected them from the user's ordinary use. The grant itself never reaches the page.
     res.json({ ok: true, expiresInMs: r.data.expiresInMs, open: !!r.data.open, topUp: r.data.topUp || null });
   } catch (e) { next(e); }
 });
@@ -68,8 +69,8 @@ router.post("/topup/confirm", requireAuth, requireFreshPasskey, async (req, res,
   } catch (e) { next(e); }
 });
 
-// A sample of the pad, or of the work session that follows it in a first enrolment (2026-11-29): the page's word
-// `source: "work"` goes on, and nothing else of its body but the windows.
+// A sample of the pad, or of the work session that follows it in a first enrolment (2026-11-29) or makes a trained
+// profile's top-up (2026-11-30): the page's word `source: "work"` goes on, and nothing else of its body but the windows.
 router.post("/enroll", requireAuth, async (req, res, next) => {
   try {
     const grant = req.session.topUp && req.session.topUp.mouse;

@@ -192,9 +192,8 @@
             ].filter(Boolean));
             loadGuard(ks, ms);
           });
-          // "Add samples" pressed here, after its passkey: the extension empties its pages' buffers, so the top-up
-          // holds no movement from before that passkey.
-          window.addEventListener("continuum:mouse-topup-open", function () { toExtension({ type: "continuum-ext-topup-open" }); });
+          // (A mouse top-up pressed here no longer tells the extension to empty its pages' buffers, as it did from 27 to
+          // 30 Nov: its samples are the SDK's work session's tasks on this page, never movement the extension collects.)
           whenReady(function () {
             $("plan").classList.add("hidden");
             status("");

@@ -977,18 +977,21 @@ app.post("/v1/mouse/enroll", requireIdentity, channelOn("mouse"), async (req, re
   try {
     if (await refuseIfLocked(res, uid(req))) return;
     await studyLog.register(uid(req), studyLog.parseContext(req.body.study));   // so its training is logged
-    // topUp: the gateway's word that this request carries its grant from a passkey verified moments before (lib/mouse.js).
-    // source: the client's word for a sample of the work session ("work"), the second half of a first enrolment
-    // (2026-11-29). Such a sample is taken only in the work session's phase and only as one task of exactly 55 windows,
-    // and it waits for the passkey instead of joining the profile's samples (lib/mouse.js enrollMouse). The gateway
-    // passes the word on as the page wrote it.
+    // topUp: the gateway's word that this request carries its grant from a passkey verified moments before. Since
+    // 2026-11-30 the mouse does not need it: a trained profile takes a sample only while its top-up is open (below).
+    // source: the client's word for a sample of the work session ("work"): the second half of a first enrolment
+    // (2026-11-29), and since 2026-11-30 a trained profile's top-up. Such a sample is taken only in the work session's
+    // phase, or while the top-up is open, and only as one task of exactly 55 windows, and it waits for the passkey
+    // instead of joining the profile's samples (lib/mouse.js enrollMouse). The gateway passes the word on as the page
+    // wrote it.
     const r = await mouse.enrollMouse(uid(req), req.body.windows, { topUp: req.body.topUp === true, source: req.body.source });
     res.status(r.status).json(r.body);
   }
   catch (err) { return sendError(res, "mouse-enroll", err); }
 });
 // A trained user's mouse top-up opens (lib/mouse.js openTopUp): the caller must have verified the passkey for this very
-// request. For an hour the user's checks also give samples of his ordinary use.
+// request. For an hour the profile takes the work session's tasks as samples (`source: "work"` on /v1/mouse/enroll,
+// since 2026-11-30; until then the user's checks gave samples of his ordinary use).
 app.post("/v1/mouse/topup/open", requireIdentity, channelOn("mouse"), async (req, res) => {
   try {
     if (await refuseIfLocked(res, uid(req))) return;
@@ -1007,7 +1010,7 @@ app.post("/v1/mouse/check", requireIdentity, channelOn("mouse"), async (req, res
   try {
     if (await lockedAnswer(res, uid(req), "mouse")) return;
     // client: the gateway's word for where the check comes from (the browser extension's own origin, or anything
-    // else), for the samples of ordinary use (lib/mouse.js useSourceAllows)
+    // else), for the samples of ordinary use of a first enrolment with MOUSE_ENROL_FROM=use (lib/mouse.js useSourceAllows)
     const r = await mouse.checkMouse(uid(req), req.body.windows, req.body.study, req.body.client === "extension" ? "extension" : "sdk");
     if (r.body && r.body.checked) {
       r.body.riskToken = signRisk(uid(req), riskLevel(r.body.warmup, r.body.isSuspicious), "mouse");

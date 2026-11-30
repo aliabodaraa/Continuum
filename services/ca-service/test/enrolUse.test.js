@@ -12,12 +12,13 @@
 //   - nothing is confirmed early; before the pad's samples a check collects nothing; movement already on file is not
 //     taken as ordinary use
 //   - a lock drops what was collected, and a sample waits an hour at most
-//   - a trained profile's top-up, opened with the caller's word, collects the same way from the checks the profile
-//     accepted, and the confirmation rebuilds the model from the newest eight; a suspicious check gives nothing
+//   - a trained profile's top-up collects nothing from the checks (it did from 2026-11-27 to 11-30): even with this
+//     setting it takes the work session's tasks, and the confirmation rebuilds the model from the newest eight
 //   - MOUSE_ENROL_USE_SAMPLES=0 keeps the enrolment of eight pad samples
 // Since 2026-11-29 the second half of a first enrolment comes from a work session in the browser unless
 // MOUSE_ENROL_FROM=use, so every server here runs with that setting; the work session has its own tests
-// (test/enrolWork.test.js). The top-up of a trained profile collects from ordinary use either way.
+// (test/enrolWork.test.js). The top-up of a trained profile takes the work session's tasks either way
+// (test/topUp.test.js).
 // The same tests run on PostgreSQL, the backend of the live system, when TEST_DATABASE_URL names a throwaway server.
 // node --test
 const test = require("node:test");
@@ -426,7 +427,7 @@ test("a lock drops what was collected, and a sample waits an hour at most", asyn
   assert.equal((await confirm(sub)).d.error, "topup_incomplete");
 });
 
-test("a trained profile's top-up: opened with the caller's word, it collects from the checks the profile accepted", async () => {
+test("a trained profile's top-up takes the work session's tasks here too (MOUSE_ENROL_FROM=use): the checks give it nothing", async () => {
   const sub = 6007;
   const enrolUse = await enrolled(sub);
   // not open: a check is scored and collects nothing
@@ -434,35 +435,42 @@ test("a trained profile's top-up: opened with the caller's word, it collects fro
   assert.equal(plain.d.checked, true);
   assert.equal(plain.d.topUp, undefined);
   assert.equal(await count("mouse_use_windows", sub), 0);
-  assert.equal((await status(sub)).topUpOpen, false);
+  const closed = await status(sub);
+  assert.equal(closed.topUpOpen, false);
+  assert.equal(closed.topUp, null);
+  assert.equal(closed.topUpMode, "work", "a top-up comes from the work session whatever MOUSE_ENROL_FROM says");
 
   const open = await call("POST", "/v1/mouse/topup/open", sub, {});
   assert.equal(open.status, 200, JSON.stringify(open.d));
   assert.equal(open.d.open, true);
   assert.equal(open.d.expiresInMs, mouse.TOPUP_OPEN_MS);
-  assert.deepEqual(open.d.topUp, { added: 0, needed: 4, pendingWindows: 0, sampleWindows: 55 });
+  const until = open.d.topUp.until;
+  assert.deepEqual(open.d.topUp, { open: true, until, added: 0, needed: 4, ready: false, mode: "work", sampleWindows: 55 });
   assert.equal((await status(sub)).topUpOpen, true);
 
+  // the checks the profile accepts, and a suspicious one, give the top-up nothing: they say how far it is
   const checks = useChecks(`${sub} top`, FULL);
-  const first = await check(sub, checks[0]);
-  assert.equal(first.d.checked, true, "the profile goes on judging");
-  assert.equal(first.d.isSuspicious, false);
-  assert.equal(first.d.topUp.open, true);
-  assert.equal(first.d.topUp.added, 0, "the first check holds movement from before the passkey: only remembered");
-  assert.equal(first.d.topUp.pendingWindows, 0);
-  assert.equal(first.d.topUp.ready, false);
-  // a suspicious check gives nothing
-  low.add(sub);
-  const bad = await check(sub, checks[1]);
-  low.delete(sub);
-  assert.equal(bad.d.isSuspicious, true);
-  assert.equal(bad.d.topUp, undefined);
-  assert.equal(await count("mouse_use_windows", sub), 60, "its windows were not collected");
-  let d;
-  for (let k = 1; k < FULL; k++) d = (await check(sub, checks[k])).d;
-  assert.equal(d.topUp.added, 4);
-  assert.equal(d.topUp.ready, true);
+  for (const [k, c] of checks.entries()) {
+    if (k === 1) low.add(sub);
+    const r = await check(sub, c);
+    low.delete(sub);
+    assert.equal(r.d.checked, true, "the profile goes on judging");
+    assert.equal(r.d.isSuspicious, k === 1);
+    assert.deepEqual(r.d.topUp, { open: true, until, added: 0, needed: 4, ready: false, mode: "work", sampleWindows: 55 });
+  }
+  assert.equal(await count("mouse_use_windows", sub), 0, "no window of theirs was collected");
+  assert.equal(await count("mouse_topup_samples", sub), 0);
+  assert.equal(await primedKeys(sub), 0);
+  // the tasks, as the browser sends them
+  const tasks = [0, 1, 2, 3].map((i) => sample(`${sub} task ${i}`));
+  for (const [i, w] of tasks.entries()) {
+    const r = await call("POST", "/v1/mouse/enroll", sub, { windows: w, source: "work" });
+    assert.equal(r.status, 200, JSON.stringify(r.d));
+    assert.equal(r.d.topUp.added, i + 1);
+    assert.equal(r.d.topUp.ready, i === 3);
+  }
   assert.equal((await status(sub)).topUpAdded, 4);
+  assert.deepEqual((await rows("SELECT source FROM mouse_topup_samples WHERE user_id = ? ORDER BY id", sub)).map((x) => x.source), ["work", "work", "work", "work"]);
   await sleep(500);
   assert.equal(trainingsOf(sub).length, 1, "four samples and no passkey after them: the model is as it was");
   assert.equal(await count("mouse_samples", sub), 8);
@@ -472,9 +480,9 @@ test("a trained profile's top-up: opened with the caller's word, it collects fro
   assert.equal(done.d.training, true);
   for (let i = 0; i < 100 && trainingsOf(sub).length < 2; i++) await sleep(100);
   assert.equal(trainingsOf(sub).length, 2, `the model was not rebuilt:\n${log.slice(-2000)}`);
-  // the newest eight in time order: the enrolment's four of ordinary use, then the top-up's four
+  // the newest eight in time order: the enrolment's four of ordinary use, then the top-up's four tasks
   const used = trainingsOf(sub)[1].positiveWindows;
-  const want = enrolUse.concat(collected(checks).samples);
+  const want = enrolUse.concat(tasks);
   want.forEach((s, k) => assert.deepEqual(used.slice(k * 55, k * 55 + 55), s, `sample ${k} of the rebuilt model`));
   await built(sub, 2);
   assert.equal(await count("mouse_samples", sub), 12);
@@ -487,7 +495,7 @@ test("a trained profile's top-up: opened with the caller's word, it collects fro
   assert.equal(await count("mouse_use_windows", sub), 0);
 });
 
-test("a top-up opens only for a trained profile, drops what was collected before it, and closes by itself", async () => {
+test("a top-up opens only for a trained profile, drops what waited before it, and closes by itself", async () => {
   const none = await call("POST", "/v1/mouse/topup/open", 6008, {});
   assert.equal(none.status, 409, JSON.stringify(none.d));
   assert.equal(none.d.error, "not_enrolled");
@@ -495,14 +503,13 @@ test("a top-up opens only for a trained profile, drops what was collected before
   const sub = 6009;
   await enrolled(sub);
   assert.equal((await call("POST", "/v1/mouse/topup/open", sub, {})).status, 200);
-  const checks = useChecks(`${sub} top`, FULL);
-  for (let k = 0; k < 5; k++) await check(sub, checks[k]);   // the first remembered, then 80 windows: one sample
+  const task = (seed) => call("POST", "/v1/mouse/enroll", sub, { windows: sample(seed), source: "work" });
+  assert.equal((await task(`${sub} top 0`)).status, 200);
   assert.equal((await status(sub)).topUpAdded, 1);
   // opened again (the passkey given again): it starts from nothing, with movement made after this passkey only
   assert.equal((await call("POST", "/v1/mouse/topup/open", sub, {})).status, 200);
   assert.equal((await status(sub)).topUpAdded, 0);
-  assert.equal(await count("mouse_use_windows", sub), 0);
-  assert.equal(await primedKeys(sub), 0, "and the first check after this passkey is remembered again");
+  assert.equal(await count("mouse_topup_samples", sub), 0);
   // a locked account opens nothing
   assert.equal((await call("POST", "/v1/lock/set", sub, {})).status, 200);
   assert.equal((await call("POST", "/v1/mouse/topup/open", sub, {})).status, 423);
@@ -510,16 +517,16 @@ test("a top-up opens only for a trained profile, drops what was collected before
   // an hour later it is closed
   await write("UPDATE decision_state SET value = ? WHERE user_id = ? AND key = 'mouse_topup_open'", JSON.stringify({ until: Date.now() - 1000 }), sub);
   assert.equal((await status(sub)).topUpOpen, false);
-  const r = await check(sub, checks[5]);
+  const r = await check(sub, useChecks(`${sub} late`, 1)[0]);
   assert.equal(r.d.checked, true);
   assert.equal(r.d.topUp, undefined);
+  assert.equal((await task(`${sub} top 1`)).d.error, "already_enrolled");
   assert.equal(await count("mouse_use_windows", sub), 0);
   // a reset drops everything, the open top-up too
   assert.equal((await call("POST", "/v1/mouse/topup/open", sub, {})).status, 200);
-  await check(sub, checks[6]);
-  assert.equal(await primedKeys(sub), 1);
+  assert.equal((await task(`${sub} top 2`)).status, 200);
   assert.equal((await call("POST", "/v1/mouse/reset", sub, {})).status, 200);
-  assert.equal(await count("mouse_use_windows", sub), 0);
+  assert.equal(await count("mouse_topup_samples", sub), 0);
   assert.equal(await count("mouse_samples", sub), 0);
   assert.equal((await rows("SELECT COUNT(*) AS n FROM decision_state WHERE user_id = ? AND key = 'mouse_topup_open'", sub))[0].n, 0);
   assert.equal(await primedKeys(sub), 0);

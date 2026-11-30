@@ -720,8 +720,8 @@
     useEl.querySelector(".go").addEventListener("click", startUseSample);
     useEl.querySelector(".gh").addEventListener("click", function () { useOffer = null; hideUse(); });
     rootEl.appendChild(useEl);
-    // Samples of ordinary use being collected (half of a mouse enrolment, or a top-up): how far it is, then the passkey
-    // (drawMouseUse). Top right, clear of the panel.
+    // A first mouse enrolment's samples being collected from ordinary use (MOUSE_ENROL_FROM=use), or waiting for the
+    // passkey: how far it is, then the passkey (drawMouseUse). Top right, clear of the panel.
     museEl = el("div", "learn"); museEl.setAttribute("role", "status"); museEl.id = "cgmuse";
     museEl.style.right = "16px"; museEl.style.top = "16px";
     museEl.innerHTML = '<div class="lt"><span class="li">' + svg("mouse") + '</span><span class="ltt"></span></div><div class="lm"></div>'
@@ -1029,6 +1029,8 @@
   var TOPUP_NOTE = "The passkey confirmation ran out before the samples were finished. Press “Add samples” to go on.";
   var TOPUP_CONFIRM = "Confirm with your passkey to add them to your model, and only if you made all of them yourself. Unconfirmed samples are removed after a quarter of an hour, and your model stays as it is.";
   var TOPUP_GONE = "These samples waited too long and were removed. Press “Add samples” to start again.";
+  // a mouse top-up's tasks refused because it is not open any more (its hour ran out, it was confirmed, or it never opened)
+  var TOPUP_ENDED = "This top-up has ended: it stays open for an hour after your passkey. Press “Add samples” to start again.";
   var topUpUntil = {}, topUpWas = {};
   async function startTopUp(kind, errEl) {
     errEl.style.display = "none";
@@ -1037,7 +1039,8 @@
       var r = await reqJson(kind === "mouse" ? EP.mouseTopUp : EP.ksTopUp, "POST", MODE === "gateway" ? { stepUpToken: verified.stepUpToken } : {});
       if (!r.ok) throw new Error((r.d && (r.d.note || r.d.error)) || t("Verification failed"));
       topUpUntil[kind] = Date.now() + (Number(r.d && r.d.expiresInMs) || 15 * 60000);
-      // open: the server collects this top-up's samples from the user's ordinary use (the mouse, beginMouseTopUp)
+      // open: the mouse top-up is open on the server for an hour, and its samples are the work session's four tasks
+      // (mouseTopUpWork, 2026-11-30); never the user's ordinary use
       return { token: (r.d && r.d.topUpToken) || null, open: !!(r.d && r.d.open), topUp: (r.d && r.d.topUp) || null };
     } catch (err) {
       errEl.textContent = (err && err.message) || t("Verification failed");
@@ -1059,6 +1062,16 @@
       return null;
     }
   }
+  // The movement in a mouse top-up's window is a sample's for the browser extension too, should it watch the same page:
+  // while the window is open the page carries data-continuum-samples. An attribute, not an event: the extension's script
+  // lives in another world. Any script on the page can write it, so the extension takes it as a request only: it sends
+  // no mouse check from the page, and drops what it holds, only while the server says this user's top-up is open, and
+  // until its end at the latest (extension/src/content.js sdkSamples, background.js topUpUntilFromServer).
+  function samplesMark(on) {
+    try { if (on) document.documentElement.setAttribute("data-continuum-samples", "mouse"); else document.documentElement.removeAttribute("data-continuum-samples"); } catch (e) {}
+  }
+  // When an open top-up ends (the server's `until`: milliseconds, or an ISO time), or 0.
+  function topUpTime(x) { var n = Number(x); if (n > 0) return n; var p = Date.parse(x); return isFinite(p) ? p : 0; }
   // While a channel's top-up screen is open that channel is not judged: the screen covers the page, the passkey was
   // verified to open it, and a model made in one sitting would turn its own top-up down (that is what the top-up is
   // for). The pause ends with the screen or with the grant, whichever comes first, and what was collected meanwhile is
@@ -1217,15 +1230,15 @@
   // exactly, in ordinary use he does not. So the pad gives half of the samples, and the server takes the other half
   // from the windows this page's checks carry while there is no model to score them (ca-service lib/mouse.js
   // collectUse). The page goes on sending its checks, shows how far the collection is, and at the end asks for the
-  // passkey: the user's word that the movement was his. "Add samples" on a trained profile collects the same way while
-  // its top-up is open, and the profile goes on judging meanwhile.
-  //   mouseUse: { kind: "enrol" | "topup", added, needed, pending, per, ready, building } while such samples are
-  //   collected or wait; null otherwise. obState.mousePhase is the server's word for where the enrolment stands.
+  // passkey: the user's word that the movement was his. Since 2026-11-29 this is the legacy flow (MOUSE_ENROL_FROM=use):
+  // the second half is the work session's tasks. "Add samples" on a trained profile collected ordinary use this way from
+  // 27 to 30 Nov; it now gives the work session's tasks too (mouseTopUpWork).
+  //   mouseUse: { kind: "enrol", added, needed, pending, per, ready, building } while such samples are collected or
+  //   wait; null otherwise. obState.mousePhase is the server's word for where the enrolment stands.
   var mouseUse = null, useCardHidden = false, useReadyLater = false, useBuildT = null, mouseEnrolledCbs = [];
   var SS_USE_HIDE = "continuum-guard-use-hide";
   try { useCardHidden = sessionStorage.getItem(SS_USE_HIDE) === "1"; } catch (e) {}
   var USE_CONFIRM_ENROL = "Confirm with your passkey to build your mouse model, and only if all the mouse movement since the pad was yours. Unconfirmed samples are removed after an hour.";
-  var USE_CONFIRM_TOPUP = "Confirm with your passkey to add them to your model, and only if all the mouse movement since you pressed “Add samples” was yours. Unconfirmed samples are removed after an hour, and your model stays as it is.";
   var USE_GONE = "These samples waited too long and were removed. Carry on using the site: they are collected again.";
   // No model yet, the pad's samples on file: the checks feed the collection (or, after a work session, its samples wait
   // for the passkey: "confirm" either way).
@@ -1255,22 +1268,20 @@
     }
     if (!(m.building || (m.ready ? !useReadyLater : !useCardHidden))) { museEl.style.display = "none"; return; }
     var tt = museEl.querySelector(".ltt"), lm = museEl.querySelector(".lm"), bar = museEl.querySelector(".lp>i"), lb = museEl.querySelector(".lb"),
-      go = museEl.querySelector(".go"), gh = museEl.querySelector(".gh"), topup = m.kind === "topup";
+      go = museEl.querySelector(".go"), gh = museEl.querySelector(".gh");
     bar.style.width = Math.round(100 * (m.building || m.ready ? 1 : useProgress())) + "%";
     if (m.building) {
-      tt.textContent = topup ? t("Updating your mouse model…") : t("Building your mouse model…");
+      tt.textContent = t("Building your mouse model…");
       lm.textContent = t("Training on your samples, usually under a minute. You can leave this open.");
       lb.style.display = "none"; museEl.querySelector(".le").style.display = "none";
     } else if (m.ready) {
       tt.textContent = t("Your samples are ready");
-      lm.textContent = t(topup ? USE_CONFIRM_TOPUP : enrolConfirmText());
+      lm.textContent = t(enrolConfirmText());
       lb.style.display = "flex"; go.style.display = ""; go.textContent = t("Confirm with passkey"); gh.textContent = t("Later");
     } else {
       var v = { a: Math.min(m.added + 1, m.needed), n: m.needed };
-      tt.textContent = topup ? t("Adding samples from your use") : t("Learning your mouse movement");
-      lm.textContent = topup
-        ? t("Carry on using the site as usual: sample {a} of {n} of your normal mouse movement. Your passkey is asked once more when they are collected.", v)
-        : t("Carry on using the site as usual: sample {a} of {n} of your normal mouse movement. Your passkey is asked once when they are collected.", v);
+      tt.textContent = t("Learning your mouse movement");
+      lm.textContent = t("Carry on using the site as usual: sample {a} of {n} of your normal mouse movement. Your passkey is asked once when they are collected.", v);
       lb.style.display = "flex"; go.style.display = "none"; gh.textContent = t("Hide");
     }
     museEl.style.display = "block";
@@ -1292,33 +1303,6 @@
     if (!was || was.ready !== mouseUse.ready) useReadyLater = false;
     if (obState) obState.mousePhase = mouseUse.ready ? "confirm" : "use";
     drawMouseUse();
-  }
-  // A scored check's answer while a top-up is open: the server collected its windows too.
-  function onMouseTopUp(tu) {
-    if (tu && tu.open) {
-      var was = mouseUse && mouseUse.kind === "topup" ? mouseUse : null;
-      if (was && was.building) return;
-      mouseUse = useFrom(tu, "topup", !!tu.ready);
-      if (!was || was.ready !== mouseUse.ready) useReadyLater = false;
-      drawMouseUse();
-    } else if (mouseUse && mouseUse.kind === "topup" && !mouseUse.building) { mouseUse = null; drawMouseUse(); }   // closed: an hour passed, or it was confirmed elsewhere
-  }
-  // "Add samples" on a trained profile, after its passkey: the server collects the samples from the user's ordinary use
-  // for an hour. Movement made before the passkey is not part of it, so the recorder starts again.
-  function beginMouseTopUp(grant) {
-    mouseUse = useFrom(grant.topUp, "topup", false);
-    useCardHidden = false; useReadyLater = false;
-    try { sessionStorage.removeItem(SS_USE_HIDE); } catch (e) {}
-    markBoundary(); restartStream();   // the other pages of the site (any tab) take over no step from before this passkey
-    if (started && cfg.mouse !== "off" && !mouseOn) setMouse(true);
-    drawMouseUse();
-    // For a page that works beside another client of the same user (the gateway's page and the browser extension):
-    // that client empties its buffers too, so the top-up holds no movement from before this passkey.
-    try { window.dispatchEvent(new CustomEvent("continuum:mouse-topup-open")); } catch (e) {}
-    openWiz('<div class="t">' + h("Adding samples from your use") + '</div><div class="d">'
-      + h("Carry on using the site as usual. Continuum takes {n} samples of your normal mouse movement, then asks for your passkey once more and rebuilds your model. Until then your model stays as it is and goes on protecting you.", { n: mouseUse.needed })
-      + '</div><div class="row2"><button class="b" id="mgot">' + h("Got it") + "</button></div>", closeWiz);
-    wizEl.querySelector("#mgot").addEventListener("click", closeWiz);
   }
   // The end of the collection: the passkey, then the server moves the samples in and builds (or rebuilds) the model.
   // Resolves to the server's answer, or to null when the passkey was not given (the reason is shown in errEl).
@@ -1410,18 +1394,18 @@
       + '</div><button class="b" id="mgot">' + h("Got it") + "</button>", onOk, "center");
     wizEl.querySelector("#mgot").addEventListener("click", onOk);
   }
-  // The "+ train" window while samples of ordinary use are collected or wait for the passkey (an enrolment or a top-up).
+  // The "+ train" window while a first enrolment's samples of ordinary use are collected or wait for the passkey (or the
+  // work session's wait for it, or are being built into the model).
   function renderMouseLearning() {
     if (endSampleFlow) endSampleFlow();
-    var enrol = !mouseUse || mouseUse.kind === "enrol";
     openWiz('<div class="t" id="mlt"></div><div class="d" id="mld"></div><div class="bar"><i id="mlbar"></i></div>'
       + '<div class="row2"><button class="b" id="mconf" style="display:none">' + h("Confirm with passkey") + '</button><button class="b sec" id="mdone" style="flex:0 0 96px">' + h("Close") + "</button></div>"
-      + (enrol ? '<div class="foot"><a href="#" id="mreset" class="danger">' + svg("trash") + h("Reset my mouse profile") + "</a></div>" : "")
+      + '<div class="foot"><a href="#" id="mreset" class="danger">' + svg("trash") + h("Reset my mouse profile") + "</a></div>"
       + '<div class="e"></div>', closeWiz);
     var tt = wizEl.querySelector("#mlt"), dd = wizEl.querySelector("#mld"), bar = wizEl.querySelector("#mlbar"), conf = wizEl.querySelector("#mconf"), e = wizEl.querySelector(".e");
     wizEl.querySelector("#mdone").addEventListener("click", closeWiz);
     conf.addEventListener("click", function () { confirmMouseUse(e, conf).then(paint); });
-    if (enrol) wizEl.querySelector("#mreset").addEventListener("click", function (ev) {
+    wizEl.querySelector("#mreset").addEventListener("click", function (ev) {
       ev.preventDefault();
       resetProfile("mouse", e, function () { mouseWasReset(); mouseSamples(); });
     });
@@ -1430,18 +1414,18 @@
     function paint() {
       if (!tt.isConnected) { clearInterval(iv); return; }
       var m = mouseUse;
-      if (!m) { clearInterval(iv); closeWiz(); return; }   // built meanwhile, or the top-up closed
-      var topup = m.kind === "topup", v = { a: m.added, n: m.needed };
+      if (!m) { clearInterval(iv); closeWiz(); return; }   // built meanwhile
+      var v = { a: m.added, n: m.needed };
       bar.style.width = Math.round(100 * (m.building || m.ready ? 1 : useProgress())) + "%";
       conf.style.display = m.ready && !m.building ? "" : "none";
       if (m.building) {
-        tt.textContent = topup ? t("Updating your mouse model…") : t("Building your mouse model…");
+        tt.textContent = t("Building your mouse model…");
         dd.textContent = t("Training on your samples, usually under a minute. You can leave this open.");
       } else if (m.ready) {
         tt.textContent = t("Your samples are ready");
-        dd.textContent = t(topup ? USE_CONFIRM_TOPUP : enrolConfirmText());
+        dd.textContent = t(enrolConfirmText());
       } else {
-        tt.textContent = topup ? t("Adding samples from your use") : t("Your mouse model is learning from your use");
+        tt.textContent = t("Your mouse model is learning from your use");
         dd.textContent = t("Samples of your normal use: {a} of {n}. Carry on as usual; your passkey is asked once they are collected.", v);
       }
     }
@@ -2033,12 +2017,15 @@
   // The recorder is the pad's (mouse-features.js, unchanged), on the session's own layer. The server takes each sample
   // with source "work" after the checks a pad sample passes, and keeps it waiting (as it kept the samples of ordinary
   // use) until the passkey confirms the four (confirmTopUp); then the model is built. A server that still takes the second
-  // half from ordinary use (secondHalf "use", or none) keeps that flow (beginMouseUse). "Add samples" on a trained profile
-  // is unchanged. What the model makes of the session's movement is measured on people, not by the test's robot.
+  // half from ordinary use (secondHalf "use", or none) keeps that flow (beginMouseUse). Since 2026-11-30 "Add samples" on a
+  // trained profile runs the same session (opts.topUp, mouseTopUpWork): its samples wait in the open top-up and the
+  // passkey given again rebuilds the model, while the present one stays in use. What the model makes of the session's
+  // movement is measured on people, not by the test's robot.
   // The session marks its state with data-wk-* and each goal's targets with data-wk-goal (the headless test's robot reads
   // them; they are invisible and no help to a person).
   var WORK_TASKS = ["shop", "mail", "article", "settings"], WORK_SKIP_MS = 45000, WORK_NEXT_MS = 900, WORK_COVER_MS = 1200;
   var WORK_CONFIRM_ENROL = "Confirm with your passkey to build your mouse model, and only if you did the four tasks yourself. Unconfirmed samples are removed after an hour.";
+  var WORK_CONFIRM_TOPUP = "Confirm with your passkey to add them to your mouse model, and only if you did the four tasks yourself. Unconfirmed samples are removed after an hour, and your model stays as it is.";
   var WORK_GONE = "These samples waited too long and were removed. The tasks start again.";
   // mouseHalf: what follows the pad in this user's first enrolment, "work" or "use" ("" until an answer of the server says);
   // mouseWork: the work session's samples on file; workHook: the session on screen, told when the language changes (redraw)
@@ -2517,22 +2504,31 @@
   };
 
   // The session: a cover, the tasks from the first one not on file, then the passkey and the model, in one window.
-  // opts: mouseSampleFlow's (onClose, dismissLabel, allowReset, onEnrolled, resolveOnTrained, onAlreadyEnrolled);
+  // opts: mouseSampleFlow's (onClose, dismissLabel, allowReset, onEnrolled, resolveOnTrained, onAlreadyEnrolled), and
+  //       topUp: true for a trained profile's top-up (2026-11-30, mouseTopUpWork);
   // at: { added, needed (the samples the server has and wants), per (windows in a sample: the server takes a work sample
   //       of exactly this many), confirm (they all wait already), building (they are in and the model is being built),
   //       note (said above the cover) }
+  // A top-up's samples wait in the user's open top-up (its answers count them in `topUp`), the passkey given again adds
+  // them to the profile and the model is rebuilt; the present model stays in use until then, and judges none of the
+  // session's movement (the window carries data-topup: topUpPause, samplesMark). None of the first enrolment's state
+  // (its phase, its half, the panel's row) is touched by it.
   function mouseWorkFlow(opts, at) {
     if (endSampleFlow) endSampleFlow();
+    var TU = !!opts.topUp;
     var needed = Math.max(1, Number(at.needed) || 4), per = Number(at.per) || MOUSE_SAMPLE_WINDOWS;
     var S = { i: Math.max(0, Math.min(needed, Number(at.added) || 0)), mode: "", active: false, sending: false, confirming: false, building: false, ended: false,
       goals: [], extras: [], cur: null, curAt: 0, tracker: null, iv: null, offs: [], seq: 0, lang: LANG, nextT: null, pollT: null, toastT: null, watch: null };
     if (at.building) S.i = needed;   // the samples are in: the model is being built
-    mouseHalf = "work"; mouseWork = { added: S.i, needed: needed };
-    if (obState && !obState.mouse) obState.mousePhase = at.building ? "training" : at.confirm || S.i >= needed ? "confirm" : "work";
+    if (!TU) {
+      mouseHalf = "work"; mouseWork = { added: S.i, needed: needed };
+      if (obState && !obState.mouse) obState.mousePhase = at.building ? "training" : at.confirm || S.i >= needed ? "confirm" : "work";
+    }
+    var TITLE = TU ? "More mouse samples" : "Work session";
     // In the onboarding the × signs out, as on the pad (and is shown only when the page names its sign-in page).
-    openWiz('<div class="wk" id="cwork">'
+    openWiz('<div class="wk" id="cwork"' + (TU ? ' data-topup="mouse"' : "") + '>'
       + '<div class="wk-head"><div class="brand"><span class="b2">' + svg("logo") + '</span>CONTINUUM · <span data-t="secure onboarding">' + h("secure onboarding") + "</span></div>"
-      + '<div class="wk-title" data-t="Work session">' + h("Work session") + '</div><div class="wk-pips" aria-hidden="true"></div></div>'
+      + '<div class="wk-title" data-t="' + TITLE + '">' + h(TITLE) + '</div><div class="wk-pips" aria-hidden="true"></div></div>'
       + '<div class="wk-goal"><span class="wk-gic"></span><div class="wk-gtxt"><div class="wk-gnow" aria-live="polite"></div><ol class="wk-glist"></ol></div><span class="wk-gtask"></span></div>'
       + '<div class="wk-msg" role="alert"></div><div class="e"></div><div class="wk-scroll"><div class="wk-stage"></div></div>'
       + '<div class="wk-foot"><span class="wk-count"></span><span class="wk-sp"></span>'
@@ -2546,6 +2542,7 @@
     var gic = card.querySelector(".wk-gic"), gnow = card.querySelector(".wk-gnow"), glist = card.querySelector(".wk-glist"), gtask = card.querySelector(".wk-gtask");
     var msgEl = card.querySelector(".wk-msg"), errEl = card.querySelector(":scope > .e"), count = card.querySelector(".wk-count"), skip = card.querySelector(".wk-skip"), toastEl = card.querySelector(".wk-toast");
     var load = card.querySelector(".wizload"), loadT = card.querySelector(".wk-loadt"), later = card.querySelector(".wk-later"), reset = card.querySelector(".wk-reset");
+    if (TU) samplesMark(true);
 
     // every listener a task adds (on its app, the session's layer, the window) goes with the task
     function on(node, type, fn, opt) { node.addEventListener(type, fn, opt); S.offs.push(function () { node.removeEventListener(type, fn, opt); }); }
@@ -2563,6 +2560,7 @@
       clearTimeout(S.nextT); clearTimeout(S.pollT); clearTimeout(S.toastT); clearInterval(S.watch);
       if (endSampleFlow === end) endSampleFlow = null;
       if (workHook === relang) workHook = null;
+      if (TU) { samplesMark(false); S.building = false; return; }   // a top-up's rebuild: the present model judges until the new one is in
       if (S.building) {   // left while the model is being built: the panel follows the build from here (watchMouseBuild)
         S.building = false;
         mouseUse = useFrom({ added: needed, needed: needed }, "enrol", true); mouseUse.building = true;
@@ -2577,11 +2575,13 @@
       else if (started && cfg.mouse !== "off" && !mouseOn) setMouse(true);
     }
     endSampleFlow = end; workHook = relang;
-    // × (outside the onboarding) or "Continue later": what is on file stays, and the panel says where the enrolment is
+    // × (outside the onboarding) or "Continue later": what is on file stays, and the panel says where the enrolment is.
+    // A top-up's samples wait in its open top-up, which ends by itself after its hour: "+" within it goes on from them.
     function close() {
       var mode = S.mode;
       end();
       opts.onClose();
+      if (TU) return;
       if (mode === "confirm") beginMouseUse({ phase: "confirm", use: { added: needed, needed: needed } });   // its card asks for the passkey
       else if (mode !== "building") { if (obState && !obState.mouse) obState.mousePhase = "work"; showWorkRow(); }
     }
@@ -2591,7 +2591,7 @@
     function lockedNow() {
       end(); closeWiz();
       if (!locked) { locked = true; showModal(); }
-      stepUpOnSuccess = chain(stepUpOnSuccess, function () { mouseSampleFlow(opts); });
+      stepUpOnSuccess = chain(stepUpOnSuccess, function () { if (TU) mouseFromStatus(); else mouseSampleFlow(opts); });
     }
     // the organisation turned the mouse off meanwhile (its console)
     // (in the onboarding it goes on without the mouse: "off", which it never takes for a model)
@@ -2599,7 +2599,12 @@
       end(); closeWiz();
       if (opts.onClose !== doLogout) opts.onClose(); else if (opts.resolveOnTrained) opts.resolveOnTrained("off");
     }
-    function toPad() { end(); mouseSampleFlow(opts); }   // the pad's samples are not all on file (a reset elsewhere)
+    // the pad's samples are not all on file (a reset elsewhere); for a top-up, where the server says the profile stands
+    function toPad() { end(); if (TU) mouseFromStatus(); else mouseSampleFlow(opts); }
+    // A top-up's sample or passkey refused because the top-up is not open any more (its hour passed, or it was confirmed
+    // or a reset made from another window): the window of the profile as it is, which says so (gone), or, the top-up
+    // still open, its tasks again from what waits (note).
+    function topUpOver(noteText) { end(); mouseFromStatus(noteText, t(TOPUP_ENDED)); }
     function watch() { if (S.ended) return; if (!card.isConnected) { end(); return; } if (locked && !signedOut) lockedNow(); }
     S.watch = setInterval(watch, 500);
 
@@ -2638,7 +2643,8 @@
         + h("Four everyday tasks: a shop, an inbox, an article and settings. Each one becomes a mouse sample. Work at your usual pace. Nothing is highlighted, so look and read as you normally would.")
         + "</p><ol>" + WORK_TASKS.map(function (k, n) { var a = WORK_APPS[k]; return '<li class="' + (n < S.i ? "done" : "") + '">' + svg(n < S.i ? "check" : a.icon) + esc(a.name()) + "</li>"; }).join("") + "</ol>"
         + (S.i ? '<p class="wk-cnote">' + h("Done so far: {n} of {N}.", { n: S.i, N: needed }) + "</p>" : "")
-        + "<p>" + h("Then your passkey confirms them, and your mouse model is built.") + "</p>"
+        + "<p>" + (TU ? h("Then your passkey confirms them, and your mouse model is rebuilt with them. Until then it stays as it is and goes on protecting you.")
+          : h("Then your passkey confirms them, and your mouse model is built.")) + "</p>"
         + '<button type="button" class="wk-primary" data-wk-go>' + (S.i ? h("Continue") : h("Start")) + '</button><span class="wk-cnote">' + h("About five minutes · mouse only") + "</span></div></div>";
       // The cover comes the moment the pad's last sample is saved, and a click the hand was already making on the pad
       // (the test's robot made one) can land on its button: the first moment's clicks start nothing.
@@ -2720,26 +2726,36 @@
       if (!r) { restart(t("Continuum could not be reached. The task starts again.")); return; }
       if (r.status === 423) { lockedNow(); return; }
       if (r.status === 409 && d.error === "mouse_disabled") { giveUp(); mouseTurnedOff(); return; }
+      // A top-up: its four wait already (the last one sent from another window), the passkey next; any other refusal of
+      // this kind, the top-up is not open any more
+      if (TU && r.status === 409) { if (d.error === "topup_full") confirmStep(); else topUpOver(t(WORK_GONE)); return; }
       if (r.status === 409 && d.error === "already_enrolled") { end(); if (opts.onAlreadyEnrolled) opts.onAlreadyEnrolled(); else if (opts.resolveOnTrained) opts.resolveOnTrained(null); return; }
       // the last one was sent from another window: the passkey next, or (phase "training") the build already
       if (r.status === 409 && d.error === "work_full") { if (d.phase === "training") building(); else confirmStep(); return; }
       if (r.status === 409 && d.error === "work_not_open") { toPad(); return; }
       if (!r.ok) { restart(t("{why} — this task starts again with new content.", { why: t(d.error || "This sample was not accepted") })); return; }
-      var wk = d.work || {};
-      S.i = Math.max(S.i + 1, Math.min(needed, Number(wk.added) || 0)); mouseWork = { added: Math.min(S.i, needed), needed: needed };
-      if (obState && !obState.mouse) obState.mousePhase = d.phase === "confirm" || S.i >= needed ? "confirm" : "work";
+      // a top-up's count is its own (topUp), a first enrolment's the work session's (work)
+      var got = (TU ? d.topUp : d.work) || {};
+      S.i = Math.max(S.i + 1, Math.min(needed, Number(got.added) || 0));
+      if (!TU) {
+        mouseWork = { added: Math.min(S.i, needed), needed: needed };
+        if (obState && !obState.mouse) obState.mousePhase = d.phase === "confirm" || S.i >= needed ? "confirm" : "work";
+      }
       paintPips(); toast(t("Sample saved"));
-      var last = d.phase === "confirm" || S.i >= needed;
+      var last = (TU ? !!got.ready : d.phase === "confirm") || S.i >= needed;
       S.nextT = setTimeout(function () { if (!S.ended) { if (last) confirmStep(); else loadTask(); } }, WORK_NEXT_MS);
     }
 
     // ---- the end: the passkey confirms the samples, then the model is built ----
     function confirmStep(errText) {
       stopTask(); setMode("confirm");
-      S.i = needed; mouseWork = { added: needed, needed: needed };
-      if (obState && !obState.mouse) obState.mousePhase = "confirm";
+      S.i = needed;
+      if (!TU) {
+        mouseWork = { added: needed, needed: needed };
+        if (obState && !obState.mouse) obState.mousePhase = "confirm";
+      }
       paintPips(); head("check", t("Your samples are ready"));
-      stage.innerHTML = '<div class="wk-cover"><div class="wk-cc"><span class="wk-okic">' + svg("check") + "</span><h3>" + h("Your samples are ready") + "</h3><p>" + h(WORK_CONFIRM_ENROL) + "</p>"
+      stage.innerHTML = '<div class="wk-cover"><div class="wk-cc"><span class="wk-okic">' + svg("check") + "</span><h3>" + h("Your samples are ready") + "</h3><p>" + h(TU ? WORK_CONFIRM_TOPUP : WORK_CONFIRM_ENROL) + "</p>"
         + '<div class="wk-cbtns"><button type="button" class="wk-primary" data-wk-confirm>' + h("Confirm with passkey") + "</button>"
         + (opts.dismissLabel ? '<button type="button" class="wk-ghostb" data-wk-later>' + h("Later") + "</button>" : "") + '</div><div class="e"></div></div></div>';
       var btn = stage.querySelector("[data-wk-confirm]"), e = stage.querySelector(".e"), lt = stage.querySelector("[data-wk-later]");
@@ -2755,6 +2771,9 @@
         var d = r.d || {};
         if (r.status === 423) { lockedNow(); return; }
         if (r.ok && d.training) { building(); return; }
+        // A top-up: they waited longer than an hour and were removed (topup_incomplete), and its tasks start again if it
+        // is still open; or it is not open any more (another refusal of this kind)
+        if (TU && r.status === 409) { topUpOver(d.error === "topup_incomplete" ? t(WORK_GONE) : ""); return; }
         // they waited longer than an hour and were removed: the tasks again, from the first one not on file
         if (r.status === 409 && d.error === "topup_incomplete" && d.phase === "work") {
           S.i = Math.max(0, Math.min(needed, Number(d.work && d.work.added) || 0)); mouseWork = { added: S.i, needed: needed };
@@ -2769,10 +2788,14 @@
     function building() {
       stopTask();
       S.building = true; S.i = needed; setMode("building"); paintPips();
-      if (obState && !obState.mouse) obState.mousePhase = "training";
-      head("check", t("Building your mouse model…"));
-      setMouseRow("col", "building your model…", { busy: true, prog: 1 });
-      stage.innerHTML = '<div class="wk-cover"><div class="wk-cc"><span class="wizspin"></span><h3>' + h("Building your mouse model…") + "</h3><p>"
+      // a top-up's model is rebuilt while the present one stays in use: the panel's row goes on showing its verdicts
+      var BUILDING = TU ? "Updating your mouse model…" : "Building your mouse model…";
+      if (!TU) {
+        if (obState && !obState.mouse) obState.mousePhase = "training";
+        setMouseRow("col", "building your model…", { busy: true, prog: 1 });
+      }
+      head("check", t(BUILDING));
+      stage.innerHTML = '<div class="wk-cover"><div class="wk-cc"><span class="wizspin"></span><h3>' + h(BUILDING) + "</h3><p>"
         + h("Training on your samples, usually under a minute. You can leave this open.") + '</p><div class="e"></div></div></div>';
       var e = stage.querySelector(".e"), title = stage.querySelector("h3"), since = Date.now();
       (async function poll() {
@@ -2781,6 +2804,12 @@
         try { var s = await reqJson(EP.mouseStatus); d = (s && s.d) || {}; } catch (x) {}
         if (S.ended) return;
         if (d.enrolled && !d.training) { built(d); return; }
+        // a top-up's rebuild failed (its samples are in the profile, and the present model stays), or the profile was
+        // reset meanwhile: the window of the profile as the server has it, and why
+        if (TU && !d.training && (d.trainingError || d.enrolled === false)) {
+          end(); mouseFromStatus("", d.trainingError ? t("Building your model failed ({why})", { why: d.trainingError }) : "");
+          return;
+        }
         // the build failed: the passkey given again queues it again (ca-service confirmTopUp)
         if (!d.training && d.trainingError) { S.building = false; confirmStep(t("Building your model failed ({why})", { why: d.trainingError })); return; }
         // the samples are not all in after all (a reset elsewhere, say): back to where the server says the enrolment is
@@ -2794,13 +2823,15 @@
         var waited = Date.now() - since;
         if (waited >= MOUSE_TRAIN_GIVE_UP_MS) {
           // never a spinner for ever: the job stays queued on the server, and the panel follows it
-          e.textContent = t("Your model is still being built. You can close this: nothing is lost, and mouse protection starts once it is ready."); e.style.display = "block";
+          e.textContent = TU ? t("Your model is still being rebuilt. You can close this: nothing is lost, and your present model stays in use until the new one is ready.")
+            : t("Your model is still being built. You can close this: nothing is lost, and mouse protection starts once it is ready.");
+          e.style.display = "block";
           var go = el("button", "wk-primary", t("Continue")); go.type = "button"; e.parentNode.appendChild(go);
           // the onboarding goes on with the model still "training" (never taken for built: runOnboarding)
           go.addEventListener("click", function () { end(); if (opts.onClose === doLogout) { if (opts.resolveOnTrained) opts.resolveOnTrained("training"); } else opts.onClose(); });
           return;
         }
-        if (waited >= MOUSE_TRAIN_SLOW_MS) title.textContent = t("Building your mouse model…") + " " + t("(taking longer than usual)");
+        if (waited >= MOUSE_TRAIN_SLOW_MS) title.textContent = t(BUILDING) + " " + t("(taking longer than usual)");
         S.pollT = setTimeout(poll, MOUSE_TRAIN_POLL_MS);
       })();
     }
@@ -2809,7 +2840,7 @@
       end();
       if (obState) { obState.mouse = true; obState.mousePhase = "enrolled"; }
       markBoundary(); restartStream();   // the movement the model was built from is not judged by it
-      if (mouseOn) setMouseRow("ok", "watching"); else if (cfg.mouse !== "off") setMouseRow("mut", "off");
+      if (!TU) { if (mouseOn) setMouseRow("ok", "watching"); else if (cfg.mouse !== "off") setMouseRow("mut", "off"); }
       if (opts.onEnrolled) opts.onEnrolled();
       var cbs = mouseEnrolledCbs; mouseEnrolledCbs = [];
       cbs.forEach(function (cb) { try { cb(); } catch (x) {} });
@@ -2923,7 +2954,6 @@
   function mouseSampleFlow(opts) {
     // opts: { title, intro, introWork (the intro when the work session follows the pad), stepBar, onClose, dismissLabel,
     //         allowReset, onEnrolled, resolveOnTrained(result), onAlreadyEnrolled,
-    //         topUp (the grant: more samples for a trained profile), onTopUpGone,
     //         onPadDone(d): the pad's share of a first enrolment is on file and the rest comes from ordinary use,
     //         note: said on the work session's cover (why it is there again) }
     if (endSampleFlow) endSampleFlow();
@@ -2963,7 +2993,7 @@
     function headline() {
       if (building) return t(st.enrolled ? "Updating your mouse model…" : "Building your mouse model…");
       if (st.onFile >= st.required) return t(st.enrolled ? "Mouse protection is on ✓" : "Building your mouse model…");
-      return t(opts.topUp ? "Extra sample {n} of {total}" : "Sample {n} of {total}", { n: st.onFile + 1, total: st.required });
+      return t("Sample {n} of {total}", { n: st.onFile + 1, total: st.required });
     }
     function subline() {
       if (building) return t("Training on your samples, usually under a minute. You can leave this open.");
@@ -2973,37 +3003,13 @@
     }
     // The reset deletes the samples on file and the model: with neither, the link has nothing to do and is not shown.
     function canReset() { return st.onFile > 0 || st.enrolled || building; }
-    // A top-up has its samples: they wait on the server until the passkey is given again (confirmTopUp). The pad and its
-    // recorder are gone meanwhile; after the passkey the model is rebuilt and the pad's window waits for it.
-    function renderConfirm() {
-      stop(); clearTimeout(pollT);
-      if (tracker) { tracker.stop(); tracker = null; }
-      if (tasks) { tasks.stop(); tasks = null; }
-      openWiz('<div class="t">' + h("Your samples are ready") + '</div><div class="d">' + h(TOPUP_CONFIRM) + '</div><div class="row2"><button class="b" id="mconf">'
-        + h("Confirm with passkey") + '</button><button class="b sec" id="mdone" style="flex:0 0 96px">' + h("Close") + '</button></div><div class="e"></div>', close);
-      var e = wizEl.querySelector(".e"), btn = wizEl.querySelector("#mconf");
-      wizEl.querySelector("#mdone").addEventListener("click", close);
-      btn.addEventListener("click", async function () {
-        btn.disabled = true;
-        var r = await confirmTopUp("mouse", e);
-        if (ended || !btn.isConnected) return;
-        btn.disabled = false;
-        if (!r) return;   // the passkey was not given
-        if (r.status === 423) { close(); return; }   // locked meanwhile: the passkey prompt is up (reqJson)
-        if (r.ok && r.d && r.d.training) { building = true; render(); return; }
-        // they waited longer than a sitting and were removed
-        if (r.status === 409 && r.d && r.d.error === "topup_incomplete") { end(); if (opts.onTopUpGone) opts.onTopUpGone(); else opts.onClose(); return; }
-        e.textContent = (r.d && (r.d.note || r.d.error)) || t("Verification failed");
-        e.style.display = "block";
-      });
-    }
     function render() {
       openWiz((opts.stepBar || "") + '<div class="wizload" id="mwl"><span class="wizspin"></span><span id="mwlt">' + h("Saving sample…") + "</span></div>"
         // one row above the pad and one below it, so the pad has the height of the window (the CSS, ".card.wide")
         + '<div class="mtop"><div class="mtt"><div class="t">' + opts.title + '</div><div class="d">' + (st.half === "work" && opts.introWork ? opts.introWork : opts.intro) + "</div></div>"
         + '<div class="msamp"><div class="mhead" id="mhead">' + esc(headline()) + '</div><div class="mpips">' + pips() + "</div>"
         + '<div class="msub" id="msub">' + esc(subline()) + "</div></div></div>"
-        + '<div class="pad" id="cpad"' + (opts.topUp ? ' data-topup="mouse"' : "") + '></div><div class="bar"><i id="mbar"></i></div>'
+        + '<div class="pad" id="cpad"></div><div class="bar"><i id="mbar"></i></div>'
         + '<div class="mbot"><div class="diag" id="mdiag"></div><div class="mact">'
         + (opts.allowReset ? '<div class="foot" id="mresetrow"' + (canReset() ? "" : ' style="display:none"') + '><a href="#" id="mreset" class="danger">' + svg("trash") + h("Reset my mouse profile") + "</a></div>" : "")
         + (opts.dismissLabel ? '<div class="row2"><button class="b sec" id="mdone">' + opts.dismissLabel + "</button></div>" : "")
@@ -3045,8 +3051,7 @@
         var last = st.onFile + 1 >= st.required;
         loadT.textContent = last && !st.enrolled && !st.half ? t("Saving sample {n} and building your model…", { n: st.onFile + 1 }) : t("Saving sample {n}…", { n: st.onFile + 1 });
         load.classList.add("on");
-        // a top-up: the gateway's grant goes with the sample (the demo app's backend adds its own)
-        var r = await reqJson(EP.mouseEnroll, "POST", opts.topUp && opts.topUp.token ? { windows: windows, topUpToken: opts.topUp.token } : { windows: windows });
+        var r = await reqJson(EP.mouseEnroll, "POST", { windows: windows });
         if (ended) return;
         load.classList.remove("on");
         tracker.reset();
@@ -3058,15 +3063,10 @@
           if (opts.onAlreadyEnrolled) opts.onAlreadyEnrolled(); else if (opts.resolveOnTrained) opts.resolveOnTrained(null);
           return;
         }
-        // The account was locked meanwhile (the other channel, another tab): the passkey prompt is up (reqJson), under this
-        // window. A top-up gives way to it; what it had added waits a while on the server.
-        if (opts.topUp && r.status === 423) { close(); return; }
-        // The top-up had its samples already (its last one sent from another window): nothing more is stored.
-        if (opts.topUp && r.status === 409 && r.d && r.d.error === "topup_full") { st.onFile = st.required; renderConfirm(); return; }
         // The pad's share was on file already (its last sample sent from another window): the rest is the work session, or
         // ordinary use.
         // Its phase "training": the samples are in and the model is being built, so no pad and no session: the build.
-        if (!opts.topUp && r.status === 409 && r.d && r.d.error === "pad_full") {
+        if (r.status === 409 && r.d && r.d.error === "pad_full") {
           if (r.d.secondHalf === "work" || r.d.phase === "work" || st.half === "work") workNext(r.d);
           else if (r.d.phase === "training") waitForModel();
           else padDone(r.d);
@@ -3082,14 +3082,12 @@
         }
         addedNow += 1; note = "";
         var total = Number((r.d && r.d.totalWindows) || 0);
-        if (opts.topUp) st.onFile = Math.min(st.required, Number(r.d && r.d.topUp && r.d.topUp.added) || (st.onFile + 1));
-        else st.onFile = Math.min(st.required, Math.floor(total / st.perSample)) || (st.onFile + 1);
+        st.onFile = Math.min(st.required, Math.floor(total / st.perSample)) || (st.onFile + 1);
         if (r.d && r.d.trained) { if (!st.enrolled && opts.onEnrolled) opts.onEnrolled(); st.enrolled = true; }
-        if (!opts.topUp && r.d && r.d.phase === "work") { workNext(r.d); return; }   // the pad's last sample: the work session next
-        if (!opts.topUp && r.d && r.d.phase === "use") { padDone(r.d); return; }   // the pad's last sample (ordinary use next)
+        if (r.d && r.d.phase === "work") { workNext(r.d); return; }   // the pad's last sample: the work session next
+        if (r.d && r.d.phase === "use") { padDone(r.d); return; }   // the pad's last sample (ordinary use next)
         if (r.d && r.d.training) { waitForModel(); return; }
-        if (st.enrolled && !opts.topUp) { finish(r.d); return; }
-        if (opts.topUp && st.onFile >= st.required) { renderConfirm(); return; }   // the last one: the passkey next
+        if (st.enrolled) { finish(r.d); return; }
         refresh();
       }
       function refresh() {
@@ -3158,23 +3156,20 @@
         // The pad's share is on file already and the work session follows: it opens where it was left (a reload, the
         // extension's enrolment page, the panel's "+"), at the passkey when its samples all wait, or at the build when
         // they are in (phase "training", a build that failed too: the passkey given again queues it again).
-        if (!opts.topUp && st.half === "work" && !st.enrolled && (building || d.phase === "work" || d.phase === "confirm" || d.phase === "training")) {
+        if (st.half === "work" && !st.enrolled && (building || d.phase === "work" || d.phase === "confirm" || d.phase === "training")) {
           if (ended) return;
           workNext({ phase: building || d.phase === "training" ? "training" : d.phase, work: { added: d.workAdded, needed: d.workNeeded } });
           return;
         }
         // The pad's share is on file already: nothing to do on the pad.
-        if (!opts.topUp && st.half === "use" && !st.enrolled && (d.phase === "use" || d.phase === "confirm")) {
+        if (st.half === "use" && !st.enrolled && (d.phase === "use" || d.phase === "confirm")) {
           if (ended) return;
           padDone({ phase: d.phase, use: { added: d.useAdded, needed: d.useNeeded, pendingWindows: d.usePendingWindows, sampleWindows: d.sampleWindows } });
           return;
         }
-        // A top-up counts its own samples: so many of them (the server says how many), from those already waiting.
-        if (opts.topUp) { st.required = Number(d.topUpSamples) || 4; st.onFile = Math.min(st.required, Number(d.topUpAdded) || 0); st.enrolled = true; }
       } catch (e) {}
       if (ended) return;   // a newer flow took over while the status was being read
-      if (st.enrolled && !building && opts.resolveOnTrained && !opts.allowReset && !opts.topUp) { finish(null); return; }
-      if (opts.topUp && !building && st.onFile >= st.required) { renderConfirm(); return; }   // all of them wait already
+      if (st.enrolled && !building && opts.resolveOnTrained && !opts.allowReset) { finish(null); return; }
       render();
     })();
   }
@@ -3385,7 +3380,11 @@
   // A trained mouse profile takes no plain enrolment sample (the server answers 409 already_enrolled since 2026-10-24;
   // until then every extra sample rebuilt the profile, with no passkey). Since 2026-11-25 the panel offers a top-up
   // beside the reset, both behind the passkey, as it does for typing.
-  function reinforceMouse() {
+  function reinforceMouse() { mouseFromStatus(); }
+  // The mouse's window as the server has the profile. A trained one with a top-up open: the top-up's tasks, from the
+  // first one not on file (note: said on their cover), or its passkey's step when the four wait; with none open, the
+  // trained window (gone: said there, why the top-up is over).
+  function mouseFromStatus(note, gone) {
     if (!window.mouseFeatures || cfg.mouse === "off") return;   // off for the site: nothing to open (its "+" is not shown)
     (async function () {
       var d = {};
@@ -3393,11 +3392,11 @@
       if (d.secondHalf) mouseHalf = String(d.secondHalf);
       // the work session still to do (2026-11-29): mouseSamples opens it where it was left (mouseSampleFlow)
       if (d.enrolled && !d.training) {
-        // a top-up is collecting from ordinary use, or its samples wait: its own window
-        if (d.topUpOpen || (mouseUse && mouseUse.kind === "topup")) {
-          if (!mouseUse) mouseUse = useFrom({ added: d.topUpAdded, needed: d.topUpSamples, pendingWindows: d.usePendingWindows, sampleWindows: d.sampleWindows }, "topup");
-          renderMouseLearning();
-        } else renderMouseTrained(d);
+        var tu = d.topUp && typeof d.topUp === "object" ? d.topUp : null;
+        if (d.topUpOpen || (tu && tu.open)) {
+          mouseTopUpWork({ until: tu && tu.until != null ? tu.until : d.topUpUntil, added: tu && tu.added != null ? tu.added : d.topUpAdded,
+            needed: (tu && tu.needed) || d.topUpSamples, ready: tu ? tu.ready : null, sampleWindows: d.sampleWindows }, note);
+        } else renderMouseTrained(d, gone);
       } else if (!d.enrolled && !d.training && (d.phase === "use" || d.phase === "confirm")) {
         if (!mouseUse) beginMouseUse({ phase: d.phase, use: { added: d.useAdded, needed: d.useNeeded, pendingWindows: d.usePendingWindows, sampleWindows: d.sampleWindows } });
         renderMouseLearning();
@@ -3407,7 +3406,7 @@
   function renderMouseTrained(d, noteText) {
     if (endSampleFlow) endSampleFlow();
     openWiz('<div class="t">' + h("Your mouse movement is trained") + '</div><div class="d">' + h("Samples on file: {n}.", { n: Number((d && d.samplesOnFile) || MOUSE_SAMPLES_REQUIRED) })
-      + " " + h("You can add {n} samples of your normal use to widen it. Your passkey is asked now and again once they are collected, then your model is rebuilt.", { n: Number((d && d.topUpSamples) || 4) }) + "</div>"
+      + " " + h("You can add {n} samples to widen it, one from each of {n} short everyday tasks. Your passkey is asked before the first task and again after the last one, then your model is rebuilt.", { n: Number((d && d.topUpSamples) || 4) }) + "</div>"
       + '<div class="row2"><button class="b" id="madd">' + h("Add samples") + '</button><button class="b sec" id="mdone" style="flex:0 0 96px">' + h("Close") + "</button></div>"
       + '<div class="foot"><a href="#" id="mreset" class="danger">' + svg("trash") + h("Reset my mouse profile") + '</a></div><div class="e"></div>', closeWiz);
     var e = wizEl.querySelector(".e");
@@ -3417,8 +3416,9 @@
       var btn = this; btn.disabled = true;
       var grant = await startTopUp("mouse", e);
       btn.disabled = false;
-      // open: the server collects the samples from ordinary use; a server from before that takes them from the pad
-      if (grant && btn.isConnected) { if (grant.open) beginMouseTopUp(grant); else mouseTopUp(grant); }
+      // the top-up is open on the server for an hour, and its samples are the work session's tasks (a pad sample is no
+      // top-up sample since 2026-11-30: the pad's top-up of 25-26 Nov is gone)
+      if (grant && btn.isConnected) mouseTopUpWork(grant.topUp || {});
     });
     wizEl.querySelector("#mreset").addEventListener("click", function (ev) {
       ev.preventDefault();
@@ -3428,21 +3428,23 @@
       });
     });
   }
-  // More samples for a trained profile: the same pad, so many samples as the server says, then the passkey again and
-  // the model is rebuilt. The grant is the first passkey's (startTopUp).
-  function mouseTopUp(grant) {
-    mouseSampleFlow({
-      title: h("More mouse samples"),
-      intro: h("Do the tasks as before. After the last sample you confirm with your passkey, and your mouse model is rebuilt from your newest samples; until then it stays as it is."),
-      onClose: closeWiz,
-      dismissLabel: h("Done"),
-      allowReset: false,
-      topUp: grant,
-      resolveOnTrained: function (d) { renderMouseTrained(d || {}); },
-      // the server took a sample for a plain enrolment sample: the grant has run out
-      onAlreadyEnrolled: function () { renderMouseTrained({}, t(TOPUP_NOTE)); },
-      onTopUpGone: function () { renderMouseTrained({}, t(TOPUP_GONE)); },
-    });
+  // "Add samples" on a trained mouse profile (2026-11-30, the owner's rules: samples never come from real use, and come
+  // from guided tasks behind the passkey). The work session's four tasks, one sample each, as in a first enrolment's
+  // second half: a profile made in one sitting turned its own user down, and what had accepted him was samples from more
+  // than one sitting, so a later sitting adds samples the way the first one made them. The passkey that opened the
+  // top-up comes before the first task (startTopUp); the samples wait in the open top-up, and the passkey given again
+  // adds them and rebuilds the model. Closed midway, what was sent waits for the rest of the top-up's hour, and "+"
+  // within it goes on from there (mouseFromStatus); after it they are removed and the top-up is over.
+  // tu: the server's topUp { open, until, added, needed, ready, mode: "work" } (the grant's, or the status's)
+  // note: said on the cover (why the tasks are there again)
+  function mouseTopUpWork(tu, note) {
+    tu = tu || {};
+    var until = topUpTime(tu.until);
+    // the page's own checks pause while the session is open (topUpPause), for as long as the top-up is open
+    if (until) topUpUntil.mouse = until; else if (!(topUpUntil.mouse > Date.now())) topUpUntil.mouse = Date.now() + 60 * 60000;
+    var needed = Number(tu.needed) || 4, added = Math.min(needed, Number(tu.added) || 0);
+    mouseWorkFlow({ topUp: true, onClose: closeWiz, dismissLabel: true, allowReset: false, resolveOnTrained: function (d) { renderMouseTrained(d || {}); } },
+      { added: added, needed: needed, per: tu.sampleWindows, confirm: tu.ready != null ? !!tu.ready : added >= needed, note: typeof note === "string" ? note : "" });
   }
   // note: said on the work session's cover, when the session is there again (its samples waited too long)
   function mouseSamples(note) {
@@ -4094,7 +4096,6 @@
       }
       if (maybeChallenge(d, "mouse", onProbation)) { setMouseRow("bad", "mouse mismatch"); return; }
       if (d.checked === false) { setMouseRow("mut", "move to check", { pct: lastMousePct, keep: true }); return; }
-      onMouseTopUp(d.topUp);
       var pct = d.meanScore != null ? Math.round(d.meanScore * 100) : null;
       if (pct != null) lastMousePct = pct;   // shown during transient states, same as keystroke
       if (d.isSuspicious) setMouseRow("warn", "suspicious {n}/{m}", { vars: { n: d.suspiciousStreak || 1, m: d.strikesToLock || 1 }, prog: (d.suspiciousStreak || 1) / (d.strikesToLock || 1) });
@@ -4401,8 +4402,8 @@
         if (phase === "work") return { phase: phase, added: mouseWork.added, needed: mouseWork.needed };
         return { phase: phase, added: m ? m.added : null, needed: m ? m.needed : null };
       },
-      // Do samples of ordinary use wait for the passkey (a first enrolment's, or a top-up's)? Asked of the server:
-      // a page the user did not move on has heard nothing of a top-up. Resolves to true or false.
+      // Do mouse samples wait for the passkey (a first enrolment's, or a top-up's tasks)? Asked of the server: a page the
+      // user did not move on has heard nothing of a top-up. Resolves to true or false.
       mouseSamplesWaiting: async function () {
         try {
           var s = await reqJson(EP.mouseStatus), d = (s && s.d) || {};

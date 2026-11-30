@@ -10,6 +10,18 @@
 //      "Later" takes it away on that page and on a page opened afterwards, and it is back ten minutes later
 //   4. its button opens the gateway's page, which asks for the passkey; the confirmation goes with that passkey's own
 //      step-up token; the model is built; the request is gone and the website's checks are scored
+//   5. (2026-11-30) a top-up open on the server: its samples are the SDK's guided tasks, so though the website's scored
+//      answers carry it, the extension shows nothing of it (no request on the page, nothing in the popup's status)
+//   6. a website's own SDK marks its page (data-continuum-samples on <html>) while it records a top-up's tasks there.
+//      Any script can write that mark, so the extension honours it only while the server says the top-up is open
+//      (review of 2026-12-01), and fails closed:
+//      6.1 the mark with no top-up open: the checks go on (the server was asked)
+//      6.2 the mark with a top-up open: no check from the page, and its buffer dropped; the pause ends at the top-up's
+//          `until` although the mark stays, and the checks come back from new movement
+//      6.3 the server's status failing: no pause
+//      6.4 a reload in the middle of a top-up: the new page asks again and pauses only while the top-up is open; the
+//          top-up closed meanwhile, the page that pauses finds out within the half-minute re-check and checks again;
+//          a page loaded after it closed does not pause
 //
 //   node extension/scripts/e2e_headless_ext_mouse_use.mjs
 import { spawn } from "node:child_process"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
@@ -23,7 +35,12 @@ let bad = 0;
 const ok = (n, c, d) => { console.log((c ? "  PASS  " : "  FAIL  ") + n + (d ? " — " + d : "")); if (!c) bad++; };
 
 // ---- the simulated gateway: the pad's four samples are on file, the server collects the rest from the checks
-const state = { useAdded: 0, distinct: 0, seen: new Set(), enrolled: false, training: false, trainingPollsLeft: 2, checks: 0, scored: 0, enrolls: 0, verifies: 0, confirms: [], sessions: 0 };
+const state = { useAdded: 0, distinct: 0, seen: new Set(), enrolled: false, training: false, trainingPollsLeft: 2, checks: 0, scored: 0, enrolls: 0, verifies: 0, confirms: [], sessions: 0,
+  // a trained profile's top-up (the SDK's tasks): open until topUpUntil; statusFail: the mouse status answers 500;
+  // statusCalls: how many times the mouse status was asked
+  topUpOpen: false, topUpUntil: 0, scoredInTopUp: 0, statusFail: false, statusCalls: 0 };
+const topUpNow = () => (state.enrolled && state.topUpOpen && state.topUpUntil > Date.now()
+  ? { open: true, until: state.topUpUntil, added: 0, needed: 4, ready: false, mode: "work", sampleWindows: 55 } : null);
 const phase = () => (state.enrolled ? "enrolled" : state.training ? "training" : state.useAdded >= 4 ? "confirm" : "use");
 const onboarding = () => ({ passkey: true, keystroke: true, keystrokeTraining: false, mouse: state.enrolled, mousePhase: phase(), mouseUse: { added: state.useAdded, needed: 4 } });
 const b64u = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -37,14 +54,24 @@ function api(p, method, body) {
   if (p === "/v1/sdk/keystroke/status") return { trained: true, adaptiveEnabled: false };
   if (p === "/v1/sdk/keystroke/check") return { ok: true, checked: false };
   if (p === "/v1/sdk/mouse/status") {
+    state.statusCalls++;
+    if (state.statusFail) return { __status: 500, error: "internal" };
     if (state.training && state.trainingPollsLeft-- <= 0) { state.training = false; state.enrolled = true; }
+    const tu = topUpNow();
     return { enrolled: state.enrolled, training: state.training, phase: phase(), padSamples: 4, useNeeded: 4, useAdded: state.enrolled ? 0 : state.useAdded, usePendingWindows: state.distinct % 55,
-      samplesOnFile: state.enrolled ? 8 : 4, samplesRequired: 8, sampleWindows: 55, voteN: 60, voteK: 33, topUpSamples: 4, topUpAdded: 0, topUpOpen: false };
+      samplesOnFile: state.enrolled ? 8 : 4, samplesRequired: 8, sampleWindows: 55, voteN: 60, voteK: 33, topUpSamples: 4, topUpAdded: 0,
+      topUpOpen: !!tu, topUpUntil: tu ? new Date(tu.until).toISOString() : null, topUp: tu, topUpMode: "work" };
   }
   if (p === "/v1/sdk/mouse/enroll") { state.enrolls++; return { __status: 409, ok: false, error: "pad_full", phase: phase() }; }
   if (p === "/v1/sdk/mouse/check") {
     state.checks++;
-    if (state.enrolled) { state.scored++; return { ok: true, checked: true, warmup: false, isSuspicious: false, requiresPasskeyChallenge: false, windowCount: 60, lowWindows: 4, bufferMax: 60, lockAt: 33, meanScore: 0.8, riskToken: "rt" }; }
+    if (state.enrolled) {
+      state.scored++;
+      // a top-up open (the SDK's guided tasks): its answers carry it, as ca-service's do
+      const tu = topUpNow(), topUp = tu ? { topUp: { ...tu, added: 4, ready: true } } : {};
+      if (tu) state.scoredInTopUp++;
+      return { ok: true, checked: true, warmup: false, isSuspicious: false, requiresPasskeyChallenge: false, windowCount: 60, lowWindows: 4, bufferMax: 60, lockAt: 33, meanScore: 0.8, riskToken: "rt", ...topUp };
+    }
     if (state.training) return { __status: 422, ok: false, error: "No mouse model — enroll first.", enrolled: false, phase: "training" };
     if (state.useAdded < 4) {
       for (const w of body.windows || []) { const k = JSON.stringify(w); if (!state.seen.has(k)) { state.seen.add(k); state.distinct++; } }
@@ -225,6 +252,96 @@ try {
   const st5 = await status();
   ok("…and the website's checks are scored from here on", judged && !!st5.mouseVerdict && st5.mouseVerdict.status === "genuine" && (await ev(site, TOAST)) === null, JSON.stringify(st5.mouseVerdict));
   ok("…the extension sent no pad sample of its own at any point", state.enrolls === 0, `${state.enrolls} sent`);
+
+  // ---- 5. a top-up open on the server: the SDK's tasks, nothing the extension shows
+  state.topUpOpen = true; state.topUpUntil = Date.now() + 3600000;
+  const sin0 = state.scoredInTopUp;
+  const judged5 = await moveUntil(site, () => state.scoredInTopUp > sin0 + 1);
+  await sleep(800);
+  const st6 = await status();
+  ok("5. a top-up open on the server (its four even ready): the website's scored answers carry it, and the extension shows nothing of it",
+    judged5 && st6.mouseUse === null && !!st6.mouseVerdict && st6.mouseVerdict.status === "genuine" && /it's you/.test((st6.bars || {}).mouse || "") && (await ev(site, TOAST)) === null,
+    `${state.scoredInTopUp - sin0} scored; ${JSON.stringify(st6.mouseUse)}; bar ${(st6.bars || {}).mouse}`);
+  state.topUpOpen = false;
+
+  // ---- 6. a website's own SDK marks its page while it records a top-up's tasks there: honoured only with the server's word
+  const mark = (on) => ev(site, on ? "document.documentElement.setAttribute('data-continuum-samples', 'mouse'), true" : "document.documentElement.removeAttribute('data-continuum-samples'), true");
+  const freshPage = async (tag) => {   // the same website again, a new page: its content script starts from nothing
+    await send("Page.navigate", { url: SITE + "/page.html?" + tag }, site);
+    await waitFor(site, `document.readyState === 'complete' && location.search === '?${tag}'`, 10000);
+    await sleep(1500);
+  };
+  const fill = async () => { const f0 = state.checks; return moveUntil(site, () => state.checks > f0); };   // a full buffer: the page checks
+  const checksDuring = async (n) => { const c = state.checks; await move(site, n); await sleep(2200); return state.checks - c; };
+
+  // 6.1 the mark with no top-up open: the checks go on
+  state.topUpOpen = false;
+  await freshPage("m1");
+  const full1 = await fill();
+  const q1 = state.statusCalls;
+  await mark(true);
+  await sleep(2500);   // the page sees the mark at its next tick (every 1.6 s) and the worker asks the server
+  const more1 = await checksDuring(900);
+  ok("6.1 the page's mark with no top-up open on the server: the server is asked, and the mouse checks go on", full1 && state.statusCalls > q1 && more1 > 0,
+    `${state.statusCalls - q1} status asks; ${more1} checks while marked`);
+
+  // 6.2 the mark with a top-up open: paused, and the pause ends at the top-up's end although the mark stays
+  await freshPage("m2");
+  const full2 = await fill();
+  state.topUpOpen = true; state.topUpUntil = Date.now() + 25000;
+  await mark(true);
+  await sleep(2500);
+  const c2 = state.checks;
+  let during2 = 0;
+  while (Date.now() < state.topUpUntil - 2500) { during2 += await checksDuring(300); }
+  ok("6.2 the mark with a top-up open on the server: no mouse check from the page until the top-up's end", full2 && state.checks === c2 && during2 === 0,
+    `${state.checks - c2} checks while paused`);
+  while (Date.now() < state.topUpUntil + 500) await sleep(250);
+  const after2 = await checksDuring(90);
+  ok("…what the page held was dropped: a few steps after the end make no check (its buffer starts from nothing)", after2 === 0, `${after2} checks after 90 steps`);
+  const t2 = Date.now(), back2 = await moveUntil(site, () => state.checks > c2);
+  ok("…and with the mark still there, the checks come back after the top-up's end, from new movement", back2 && (await ev(site, "document.documentElement.hasAttribute('data-continuum-samples')")) === true,
+    `${state.checks - c2} checks, ${Date.now() - t2} ms of movement after the end`);
+  state.topUpOpen = false;
+
+  // 6.3 the server's status failing: no pause
+  await freshPage("m3");
+  const full3 = await fill();
+  state.topUpOpen = true; state.topUpUntil = Date.now() + 120000; state.statusFail = true;
+  const q3 = state.statusCalls;
+  await mark(true);
+  await sleep(2500);
+  const more3 = await checksDuring(900);
+  ok("6.3 the server's mouse status failing (a top-up open or not): no pause, the checks go on", full3 && state.statusCalls > q3 && more3 > 0,
+    `${state.statusCalls - q3} failed status asks; ${more3} checks while marked`);
+  state.statusFail = false; state.topUpOpen = false;
+
+  // 6.4 a reload in the middle of a top-up
+  state.topUpOpen = true; state.topUpUntil = Date.now() + 300000;
+  await freshPage("m4");
+  await fill();
+  await mark(true);
+  await sleep(2500);
+  const p4 = await checksDuring(900);
+  await freshPage("m4b");   // the reload: the new page starts without the mark until its SDK sets it again
+  const full4 = await fill();
+  const q4 = state.statusCalls;
+  await mark(true);
+  await sleep(2500);
+  const c4 = state.checks, p4b = await checksDuring(900);
+  ok("6.4 a reload in the middle of a top-up: the new page asks the server again and pauses while the top-up is open", p4 === 0 && full4 && state.statusCalls > q4 && p4b === 0,
+    `paused before the reload ${p4 === 0}; ${state.statusCalls - q4} asks on the new page; ${p4b} checks while marked`);
+  state.topUpOpen = false;   // confirmed, or ended, on the server while the page still carries the mark
+  const t4 = Date.now(), back4 = await moveUntil(site, () => state.checks > c4, 700, 40);
+  ok("…the top-up closed meanwhile: the page that pauses finds out at its re-check (every 30 s) and checks again", back4 && Date.now() - t4 < 60000,
+    `${state.checks - c4} checks, ${Date.now() - t4} ms after the top-up closed`);
+  await freshPage("m4c");
+  const full4c = await fill();
+  await mark(true);
+  await sleep(2500);
+  const more4c = await checksDuring(900);
+  ok("…and a page loaded after the top-up closed does not pause for the mark", full4c && more4c > 0, `${more4c} checks while marked`);
+  await mark(false);
   ok("no script error in the extension or the pages", errors.length === 0, errors.slice(0, 3).join(" | "));
 } catch (e) {
   ok("run completed", false, e.message);

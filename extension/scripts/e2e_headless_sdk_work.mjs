@@ -43,6 +43,12 @@
 //      again, the work session is still to do)
 //   S. phase "work" at load: mouseEnrolment() counts the samples on file (from the status); the next page of the tab
 //      draws the row as a link before its own settings arrive
+//   U. (2026-11-30) "+" on a trained profile: the passkey, the work session's four tasks as a top-up (each sample exactly
+//      { windows: 55, source: "work" }, counted in the server's topUp), the passkey again, the rebuild while the present
+//      model stays in use, done; a refused sample redone; closed midway and opened again within the hour after a reload,
+//      it goes on with no passkey; the page's checks pause during the tasks and are scored meanwhile, with nothing of the
+//      top-up shown; samples that waited too long start the tasks again; the top-up's hour over, the trained window says
+//      so; Arabic. No dialog, card or row of the top-up from ordinary use (27-30 Nov) anywhere.
 // A server whose second half is ordinary use (secondHalf "use", or none) keeps that flow: e2e_headless_sdk_mouse_use.mjs.
 //
 //   node extension/scripts/e2e_headless_sdk_work.mjs [screenshot dir]     (GUARD_FILE=<path> tests another copy of guard.js;
@@ -71,7 +77,12 @@ let state, look = { lang: "en", theme: "light" };
 // (every mouse route refuses, as ca-service's channelOn); slowConfig: the settings come this many ms late
 const fresh = (over) => ({ pad: 0, work: 0, enrolled: false, training: false, trainingPollsLeft: 2, enrolls: [], workSamples: [], workWins: [], workEnds: [], checks: 0, scored: 0,
   verifies: 0, confirms: [], committed: 0, resets: 0, locked: false, refuse: [], lockAtWork: false, expire: false, onboardingMode: "eager",
-  ks: "off", ksTrained: true, mouseOff: false, slowConfig: 0, ...over });
+  ks: "off", ksTrained: true, mouseOff: false, slowConfig: 0,
+  // a trained profile's top-up (the interface of 2026-11-30): open for an hour after the passkey (topUpUntil), its work
+  // samples counted in topUpAdded; topUps: the step-up tokens it was opened with; topUpBodies: the keys of each work
+  // sample's body; topUpExpire: its samples waited too long (removed at the confirmation, the top-up still open)
+  topUpOpen: false, topUpUntil: 0, topUpAdded: 0, topUps: [], topUpBodies: [], topUpExpire: false, ...over });
+const topUpOf = () => ({ open: true, until: state.topUpUntil, added: state.topUpAdded, needed: 4, ready: state.topUpAdded >= 4, mode: "work", sampleWindows: 55 });
 const phase = () => (state.enrolled ? "enrolled" : state.training ? "training" : state.pad < 4 ? "pad" : state.work < 4 ? "work" : "confirm");
 const settingsVersion = () => [look.lang, look.theme, state.mouseOff ? "m-off" : "m-on"].join("|");
 // the session's fingerprint of a window (sdk/guard.js wkHash: FNV-1a of its JSON)
@@ -90,9 +101,19 @@ function api(p, method, body) {
   if (p === "/v1/sdk/mouse/status") {
     if (state.training && state.trainingPollsLeft-- <= 0) { state.training = false; state.enrolled = true; }
     const ph = phase(), onFile = state.enrolled || state.training ? 8 : state.pad;
+    const tu = state.enrolled && state.topUpOpen && state.topUpUntil > Date.now();
     return { enrolled: state.enrolled, training: state.training, phase: ph, padSamples: 4, useNeeded: 4, useAdded: ph === "confirm" ? 4 : 0, usePendingWindows: 0,
       useMinutesPerSample: 3, samplesOnFile: onFile, samplesRequired: 8, sampleWindows: 55, totalWindows: onFile * 55, needWindows: 440, voteN: 60, voteK: 33,
-      topUpSamples: 4, topUpAdded: 0, topUpOpen: false, secondHalf: "work", workAdded: state.enrolled || state.training ? 0 : state.work, workNeeded: 4 };
+      topUpSamples: 4, topUpAdded: tu ? state.topUpAdded : 0, topUpOpen: tu, topUpUntil: tu ? new Date(state.topUpUntil).toISOString() : null, topUp: tu ? topUpOf() : null, topUpMode: "work",
+      secondHalf: "work", workAdded: state.enrolled || state.training ? 0 : state.work, workNeeded: 4 };
+  }
+  // "Add samples" on a trained profile: the passkey's step-up token opens the top-up for an hour; what waited is dropped
+  if (p === "/v1/sdk/mouse/topup") {
+    state.topUps.push(body.stepUpToken || null);
+    if (body.stepUpToken !== "step-" + state.verifies) return { __status: 403, error: "passkey_required" };
+    if (!state.enrolled) return { __status: 409, ok: false, error: "not_enrolled" };
+    state.topUpOpen = true; state.topUpUntil = Date.now() + 3600000; state.topUpAdded = 0;
+    return { ok: true, topUpToken: "grant-" + state.verifies, expiresInMs: 3600000, maxSamples: 8, open: true, topUp: topUpOf() };
   }
   // the passkey (the page's WebAuthn library is a stand-in here); a verified passkey lifts a lock
   if (p === "/v1/sdk/passkey/auth/options") return { challengeId: "c1", challenge: "x" };
@@ -101,6 +122,18 @@ function api(p, method, body) {
     const windows = Array.isArray(body.windows) ? body.windows : [], work = body.source === "work";
     state.enrolls.push({ n: windows.length, source: body.source === undefined ? null : body.source, at: Date.now() });
     if (state.locked) return { __status: 423, ok: false, locked: true, error: "account_locked", requiresPasskeyChallenge: true };
+    // a trained profile's top-up, while it is open: a work sample of exactly 55 windows waits in it, four at most
+    if (state.enrolled && work && state.topUpOpen && state.topUpUntil > Date.now()) {
+      state.topUpBodies.push(Object.keys(body).filter((k) => !k.startsWith("__")).sort().join(","));
+      if (state.topUpAdded >= 4) return { __status: 409, ok: false, error: "topup_full", topUp: topUpOf(), note: "This top-up has its samples." };
+      // the server locks the account (the other channel, say): the top-up stays open, what waited is dropped
+      if (state.lockAtWork) { state.lockAtWork = false; state.locked = true; state.topUpAdded = 0; return { __status: 423, ok: false, locked: true, error: "account_locked", requiresPasskeyChallenge: true }; }
+      if (windows.length !== 55) return { __status: 422, ok: false, error: `A work sample is 55 windows; this one has ${windows.length}.` };
+      if (state.refuse.length) return { __status: 422, ok: false, error: state.refuse.shift() };
+      state.topUpAdded++; state.workSamples.push(windows); state.workWins.push(body.__win || 0); state.workEnds.push(body.__ends || "");
+      // as ca-service's: no `work` and no `phase` here, unlike a first enrolment's task
+      return { ok: true, trained: true, topUp: topUpOf(), message: `Saved extra task ${state.topUpAdded} of 4.`, samplesOnFile: 8, samplesRequired: 8, sampleWindows: 55, sessionWindows: 55 };
+    }
     if (state.enrolled) return { __status: 409, ok: false, error: "already_enrolled" };
     if (work) {
       const ph = phase();
@@ -132,13 +165,23 @@ function api(p, method, body) {
       return { __status: 422, ok: false, error: "No mouse model — enroll first.", enrolled: false, phase: ph };
     }
     state.scored++;
+    // a top-up open: its answers carry it (as ca-service's), which the page must not take for anything to show
+    if (state.topUpOpen && state.topUpUntil > Date.now()) state.scoredInTopUp = (state.scoredInTopUp || 0) + 1;
     return { ok: true, checked: true, warmup: false, isSuspicious: false, suspiciousStreak: 0, strikesToLock: 1, requiresPasskeyChallenge: false,
-      windowCount: 60, lowWindows: 3, bufferMax: 60, lockAt: 33, meanScore: 0.8 };
+      windowCount: 60, lowWindows: 3, bufferMax: 60, lockAt: 33, meanScore: 0.8, ...(state.topUpOpen && state.topUpUntil > Date.now() ? { topUp: topUpOf() } : {}) };
   }
   // the end: only with the step-up token of a passkey verified after the samples
   if (p === "/v1/sdk/mouse/topup/confirm") {
     state.confirms.push(body.stepUpToken || null);
     if (body.stepUpToken !== "step-" + state.verifies) return { __status: 403, error: "passkey_required" };
+    if (state.enrolled) {
+      // a trained profile's top-up: its four, added to the profile, and the model rebuilt (it stays enrolled meanwhile)
+      if (state.topUpExpire) { state.topUpExpire = false; state.topUpAdded = 0; }   // they waited longer than an hour and were removed
+      const open = state.topUpOpen && state.topUpUntil > Date.now();
+      if (!open || state.topUpAdded < 4) return { __status: 409, ok: false, error: "topup_incomplete", topUp: { added: open ? state.topUpAdded : 0, needed: 4 }, note: "A top-up is 4 tasks." };
+      state.committed += 4; state.topUpAdded = 0; state.topUpOpen = false; state.training = true; state.trainingPollsLeft = 2;
+      return { __status: 202, ok: true, trained: true, training: true, samples: 4 };
+    }
     if (state.expire) { state.expire = false; state.work = 0; }   // they waited longer than an hour and were removed
     if (phase() !== "confirm") return { __status: 409, ok: false, error: "topup_incomplete", phase: phase() === "pad" ? "pad" : "work", work: { added: state.work, needed: 4 } };
     state.committed += state.work; state.work = 0; state.training = true; state.trainingPollsLeft = 2;
@@ -800,6 +843,181 @@ try {
   ok("…the next page of the tab draws the row as a link at once (from the last page's panel)", !!s1 && /enrolment continues/.test(s1.text) && / go/.test(s1.cls), JSON.stringify(s1));
   state.slowConfig = 0;
   await sleep(3500);
+  }
+
+  if (want("U")) {
+  // ---- U. "+" on a trained profile (2026-11-30): the passkey, the work session's four tasks, the passkey again, the
+  // rebuild, done. A refused sample is redone; closed midway and opened again within the hour (after a reload) it goes on
+  // with no passkey; samples that waited too long start the tasks again; the top-up's hour over, the trained window says
+  // so. Nothing of the top-up from ordinary use (27-30 Nov) shows anywhere, also while the checks' answers carry it.
+  const NO_USE = /from your use|your normal use|normal mouse movement|Carry on using the site/;
+  const shown = () => ev(s, `(() => { const r = ${SH}; return r ? [...r.querySelectorAll('.ov, #cgmuse')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.textContent).join(' | ') : ''; })()`);
+  const winText = () => ev(s, `(() => { const ov = ${OPEN}; return ov ? ov.textContent : ''; })()`);
+  const marked = () => ev(s, "document.documentElement.getAttribute('data-continuum-samples')");
+  const reload = async () => {   // the same page again, the server's state kept
+    await send("Page.navigate", { url: GW + "/__mouse_work.html" }, s);
+    await waitFor(s, `!!(${SH}) && !!(${SH}).querySelector(${JSON.stringify(ADD)})`, 20000);
+    await sleep(1500);
+  };
+  const mouseOnAndJudged = async () => {
+    for (let i = 0; i < 5 && state.scored === 0; i++) {
+      if ((await switchOn()) !== "true") await ev(s, `[...(${SH}).querySelectorAll('.tgl')].pop().click(), true`);
+      await robot.move(s, 1300); await sleep(1800);
+    }
+  };
+  await load({ pad: 8, enrolled: true, onboardingMode: "lazy" });
+  await mouseOnAndJudged();
+  await clickIn(s, ADD);
+  await waitFor(s, `(${WIZ}) && (${WIZ}).title === 'Your mouse movement is trained'`, 8000);
+  const u0 = await winText();
+  ok("U. a trained profile's \"+\": the window offers four short everyday tasks, not samples of normal use", state.scored > 0 && /add 4 samples to widen it, one from each of 4 short everyday tasks/.test(u0) && !NO_USE.test(u0), u0.slice(0, 260));
+  await shot(s, "work-topup-en-trained");
+  await clickIn(s, "#madd");
+  const coverU = await waitFor(s, `(${WORK}) && (${WORK}).mode === 'cover'`, 8000);
+  const wU = await work(s);
+  ok("…\"Add samples\": the passkey, the top-up opened with its step-up token, then the work session's cover, as a top-up (its own title and words)",
+    coverU && state.verifies === 1 && state.topUps.length === 1 && state.topUps[0] === "step-1" && state.topUpOpen
+    && (await ev(s, `(${SH}).querySelector('#cwork').getAttribute('data-topup')`)) === "mouse" && (await ev(s, `(${SH}).querySelector('#cwork .wk-title').textContent`)) === "More mouse samples"
+    && /rebuilt with them/.test(wU.cover) && /Start/.test(wU.cover) && wU.pips === 0 && !wU.later,
+    `${JSON.stringify(state.topUps)}; ${wU && wU.cover.slice(0, 220)}`);
+  ok("…no dialog, card or row of samples from ordinary use, and the page is marked for the browser extension", !NO_USE.test(await shown()) && !(await card()) && (await marked()) === "mouse"
+    && !/learning|samples ready/.test(await mouseRow()), `${(await shown()).slice(0, 160)}; mark ${await marked()}; row ${await mouseRow()}`);
+  await shot(s, "work-topup-en-0-cover");
+  await goOn();
+  await waitFor(s, `(${WORK}) && (${WORK}).mode === 'task'`, 5000);
+  const checksU = state.checks;
+  const u1 = await doWork();
+  ok("…the first task, the shop, gives one sample: exactly { windows, source: \"work\" }, 55 windows, counted in the top-up", !!u1 && u1.task === "shop" && state.topUpAdded === 1
+    && state.topUpBodies[0] === "source,windows" && state.workSamples.length === 1 && state.workSamples[0].length === 55 && state.enrolls[state.enrolls.length - 1].source === "work",
+    `${state.topUpAdded} in the top-up; bodies ${JSON.stringify(state.topUpBodies)}`);
+  // the refused sample: the next task's, as a pad sample is refused
+  state.refuse = [UNIFORM];
+  const r0 = await work(s);
+  await doWork();
+  const r1 = await work(s);
+  ok("…a refused sample (too uniform): the same task again, drawn anew, and why; nothing counted", !!r1 && r1.mode === "task" && r1.task === "mail" && r0.task === "mail" && r1.seq !== r0.seq
+    && /too uniform/.test(r1.msg) && state.topUpAdded === 1, JSON.stringify(r1 && { task: r1.task, seq: [r0.seq, r1.seq], msg: r1.msg }));
+  await doWork();
+  const r2 = await work(s);
+  ok("…done again, it is counted and the third task comes", state.topUpAdded === 2 && !!r2 && r2.task === "article" && r2.pips === 2, JSON.stringify(r2 && { task: r2.task, pips: r2.pips }));
+  ok("…and while the session was on screen the page sent no mouse check: its movement is the samples', never judged", state.checks === checksU, `${state.checks - checksU} checks during the tasks`);
+  // closed midway
+  await clickIn(s, "#cwork .wk-later");
+  await sleep(600);
+  ok("…\"Continue later\" closes it: no window, no card, no row about samples, and the page's mark is gone", !(await wiz(s)) && !(await card()) && !(await marked())
+    && !/learning|samples ready|building/.test(await mouseRow()), `row ${await mouseRow()}; mark ${await marked()}`);
+  const sc0 = state.scored, sin0 = state.scoredInTopUp || 0;
+  for (let i = 0; i < 6 && state.scored === sc0; i++) await robot.move(s, 800);
+  await sleep(1800);
+  ok("…the page's checks go on and are scored while the top-up stays open (their answers carry it), and nothing of it shows", state.scored > sc0 && (state.scoredInTopUp || 0) > sin0
+    && !(await card()) && !(await wiz(s)) && /low · locks at 33|watching/.test(await mouseRow()), `${state.scored - sc0} scored; row ${await mouseRow()}`);
+  // opened again within the hour, on a page loaded since
+  await reload();
+  await clickIn(s, ADD);
+  const coverU2 = await waitFor(s, `(${WORK}) && (${WORK}).mode === 'cover'`, 8000);
+  const wU2 = await work(s);
+  ok("…\"+\" again within the hour, after a reload: no passkey, the cover counts the two waiting and goes on", coverU2 && state.verifies === 1 && state.topUps.length === 1
+    && /Done so far: 2 of 4/.test(wU2.cover) && /Continue/.test(wU2.cover) && wU2.pips === 2, `${state.verifies} passkeys; ${wU2 && wU2.cover.slice(0, 200)}`);
+  await goOn();
+  await waitFor(s, `(${WORK}) && (${WORK}).mode === 'task'`, 5000);
+  const u3 = await doWork();
+  ok("…at the third task, the article", !!u3 && u3.task === "article" && u3.n === 2 && state.topUpAdded === 3, JSON.stringify(u3 && { task: u3.task, n: u3.n }));
+  await doWork();
+  const confU = await waitFor(s, `(${WORK}) && (${WORK}).mode === 'confirm'`, 8000);
+  const cU = await work(s);
+  ok("…after the fourth: the passkey's step, with the top-up's words, which can wait (\"Later\")", confU && /add them to your mouse model/.test(cU.cover) && /only if you did the four tasks yourself/.test(cU.cover)
+    && /your model stays as it is/.test(cU.cover) && cU.later && cU.pips === 4 && state.topUpAdded === 4 && state.confirms.length === 0, cU && cU.cover.slice(0, 220));
+  await shot(s, "work-topup-en-5-confirm");
+  await ev(s, "window.__passkey = 'cancel'; true");
+  await clickIn(s, "#cwork [data-wk-confirm]");
+  await sleep(1200);
+  const cU2 = await work(s);
+  ok("…the passkey not given: the server is not asked, and the step says why", cU2.mode === "confirm" && !!cU2.err && state.confirms.length === 0 && state.committed === 0, JSON.stringify(cU2.err));
+  await ev(s, "window.__passkey = 'ok'; true");
+  await clickIn(s, "#cwork [data-wk-confirm]");
+  const buildU = await waitFor(s, `(${WORK}) && (${WORK}).mode === 'building'`, 6000);
+  const rowB = await mouseRow(), headB = await ev(s, `(${SH}).querySelector('#cwork .wk-cc h3').textContent`);
+  ok("…given: its own step-up token confirms the four, and the model is being rebuilt while the present one stays in use (the row is not \"building\")",
+    buildU && state.verifies === 2 && state.confirms.length === 1 && state.confirms[0] === "step-2" && state.committed === 4 && !state.topUpOpen
+    && headB === "Updating your mouse model…" && !/building/.test(rowB), `${JSON.stringify(state.confirms)}; ${headB}; row ${rowB}`);
+  await shot(s, "work-topup-en-6-building");
+  const doneU = await waitFor(s, `(${WIZ}) && (${WIZ}).title === 'Your mouse movement is trained'`, 20000);
+  ok("…rebuilt: done, the trained window; the page's mark gone", doneU && !state.training && state.enrolled && !(await marked()), JSON.stringify(await wiz(s)));
+  await clickIn(s, "#mdone");
+  const sc1 = state.scored;
+  for (let i = 0; i < 6 && state.scored === sc1; i++) await robot.move(s, 800);
+  ok("…and the mouse is judged again", state.scored > sc1 && /low · locks at 33|watching/.test(await mouseRow()), `${state.scored - sc1} scored; row ${await mouseRow()}`);
+  ok("…the whole top-up: five task samples sent (one refused), no pad sample, two passkeys", state.enrolls.length === 5 && state.enrolls.every((e) => e.source === "work") && state.verifies === 2,
+    `${JSON.stringify(state.enrolls.map((e) => e.source))}; ${state.verifies} passkeys`);
+
+  // the four waiting already, then they turn out to have waited too long
+  await load({ pad: 8, enrolled: true, onboardingMode: "lazy", topUpOpen: true, topUpUntil: Date.now() + 3600000, topUpAdded: 4 });
+  await clickIn(s, ADD);
+  const confU2 = await waitFor(s, `(${WORK}) && (${WORK}).mode === 'confirm'`, 8000);
+  ok("…the four waiting already: \"+\" opens the passkey's step at once, no task and no passkey before it", confU2 && state.verifies === 0 && state.enrolls.length === 0, JSON.stringify(await work(s) && (await work(s)).mode));
+  state.topUpExpire = true;
+  await clickIn(s, "#cwork [data-wk-confirm]");
+  const againU = await waitFor(s, `(${WORK}) && (${WORK}).mode === 'cover'`, 8000);
+  const gU = await work(s);
+  ok("…they had waited too long and were removed: the tasks again from the first, and why", againU && /waited too long and were removed/.test(gU.msg) && gU.pips === 0 && state.committed === 0,
+    JSON.stringify(gU && { msg: gU.msg, pips: gU.pips }));
+  // the four sent from another window meanwhile: this task's sample is refused (topup_full) and the passkey's step comes
+  await goOn();
+  await waitFor(s, `(${WORK}) && (${WORK}).mode === 'task'`, 5000);
+  state.topUpAdded = 4;
+  const sentF = state.enrolls.length;
+  await doWork();
+  const fullU = await waitFor(s, `(${WORK}) && (${WORK}).mode === 'confirm'`, 8000);
+  ok("…the four sent from another window meanwhile: this task's sample is refused (topup_full) and the passkey's step comes", fullU && state.enrolls.length === sentF + 1 && state.topUpAdded === 4,
+    JSON.stringify(((await work(s)) || {}).mode));
+  // the top-up's hour over while a task is on screen: its sample is refused, and the trained window says so
+  await load({ pad: 8, enrolled: true, onboardingMode: "lazy", topUpOpen: true, topUpUntil: Date.now() + 3600000, topUpAdded: 1 });
+  await clickIn(s, ADD);
+  await waitFor(s, `(${WORK}) && (${WORK}).mode === 'cover'`, 8000);
+  ok("…a top-up with one task waiting: \"+\" opens its cover at the second, no passkey", /Done so far: 1 of 4/.test(((await work(s)) || {}).cover || "") && state.verifies === 0, ((await work(s)) || {}).cover);
+  await goOn();
+  await waitFor(s, `(${WORK}) && (${WORK}).mode === 'task'`, 5000);
+  state.topUpOpen = false;
+  await doWork();
+  const goneU = await waitFor(s, `(${WIZ}) && (${WIZ}).title === 'Your mouse movement is trained'`, 8000);
+  ok("…the top-up's hour over: a task's sample is refused (already_enrolled) and the trained window says the top-up has ended, with \"Add samples\" to start again",
+    goneU && /This top-up has ended/.test(await winText()) && !!(await ev(s, `!!(${SH}).querySelector('#madd')`)) && !(await marked()),
+    (await winText()).slice(0, 220));
+
+  // a lock while a task's sample is sent: the session gives way to the passkey prompt; after it, the tasks again from the
+  // first (the lock dropped what waited), the top-up still open, with no other passkey
+  await load({ pad: 8, enrolled: true, onboardingMode: "lazy", topUpOpen: true, topUpUntil: Date.now() + 3600000, topUpAdded: 2, lockAtWork: true });
+  await clickIn(s, ADD);
+  await waitFor(s, `(${WORK}) && (${WORK}).mode === 'cover'`, 8000);
+  await goOn();
+  await waitFor(s, `(${WORK}) && (${WORK}).mode === 'task'`, 5000);
+  await doWork();
+  const lockedU = await waitFor(s, `(${WIZ}) && (${WIZ}).title === 'Identity check required'`, 6000);
+  ok("…a lock while a task's sample is sent: the session gives way to the passkey prompt", lockedU && state.locked && !(await ev(s, `!!(${SH}).querySelector('#cwork')`)) && !(await marked()), JSON.stringify(await wiz(s)));
+  await ev(s, `(() => { const ov = ${OPEN}; const b = ov && ov.querySelector('.b'); if (b) b.click(); return !!b; })()`);
+  const backU = await waitFor(s, `(${WORK}) && (${WORK}).mode === 'cover'`, 8000);
+  const lU = await work(s);
+  ok("…after the passkey the top-up's tasks again, from the first (the lock dropped what waited), the top-up still open", backU && !state.locked && state.topUpOpen && lU.pips === 0 && /Start/.test(lU.cover)
+    && (await ev(s, `(${SH}).querySelector('#cwork').getAttribute('data-topup')`)) === "mouse", JSON.stringify(lU && { pips: lU.pips, cover: lU.cover.slice(0, 80) }));
+  await clickIn(s, "#cwork .wk-later");
+
+  // Arabic, dark: the trained window, the session's cover and the passkey's step, with no English but the brand
+  look = { lang: "ar", theme: "dark" };
+  await load({ pad: 8, enrolled: true, onboardingMode: "lazy" });
+  await clickIn(s, ADD);
+  await waitFor(s, `(${WIZ}) && !!(${OPEN}) && !!(${OPEN}).querySelector('#madd')`, 8000);
+  const arT = await winText();
+  await clickIn(s, "#madd");
+  await waitFor(s, `(${WORK}) && (${WORK}).mode === 'cover'`, 8000);
+  const arC = await ev(s, TEXT), arW = await work(s);
+  ok("…in Arabic: the trained window and the top-up's cover, right to left, with no English", !latin(arT) && !latin(arC) && arW.dir === "rtl", `"${latin(arT)}" / "${latin(arC)}"`);
+  await shot(s, "work-topup-ar-0-cover");
+  await load({ pad: 8, enrolled: true, onboardingMode: "lazy", topUpOpen: true, topUpUntil: Date.now() + 3600000, topUpAdded: 4 });
+  await clickIn(s, ADD);
+  await waitFor(s, `(${WORK}) && (${WORK}).mode === 'confirm'`, 8000);
+  ok("…and its passkey's step", !latin(await ev(s, TEXT)), `"${latin(await ev(s, TEXT))}"`);
+  await shot(s, "work-topup-ar-5-confirm");
+  look = { lang: "en", theme: "light" };
   }
   ok("no script error on the page in the whole run", errors.length === 0, errors.slice(0, 3).join(" | "));
 } catch (e) {

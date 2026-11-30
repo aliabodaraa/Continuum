@@ -11,7 +11,8 @@
 //   - the checks of a user in the work session collect nothing
 //   - the passkey's confirmation moves the four in, and the model is built from the pad's four then the work session's
 //   - a lock drops the work session's samples, a sample waits for the sitting at most, a reset drops everything
-//   - a trained profile takes no sample of the work session, and its top-up still collects from ordinary use
+//   - a trained profile takes no sample of the work session unless its top-up is open; since 2026-11-30 the top-up
+//     takes the work session's tasks (it collected from ordinary use from 27 to 30 Nov), and its checks give it nothing
 //   - MOUSE_ENROL_FROM=use keeps the collection from ordinary use and refuses a sample of the work session; with
 //     MOUSE_ENROL_USE_SAMPLES=0 there is no second half at all
 // And the review of 2026-11-30: a sample of the work session is exactly 55 windows; a pad sample of a first enrolment
@@ -20,7 +21,7 @@
 // six tasks); each waiting sample says where it comes from, so a change of MOUSE_ENROL_FROM in the middle of an
 // enrolment, either way, never mixes the halves; a lock and a sample at once leave nothing waiting, whichever comes
 // first (the work session, ordinary use, a top-up, the confirmation); a reset or a top-up's opening and a sample at once
-// leave nothing from before them; a top-up sample is its last 55 windows.
+// leave nothing from before them; a top-up's task, as any task, is exactly 55 windows, and six at once fill four places.
 // The same tests run on PostgreSQL, the backend of the live system, when TEST_DATABASE_URL names a throwaway server.
 // node --test
 const test = require("node:test");
@@ -112,7 +113,8 @@ test.before(async () => {
   await new Promise((r) => stub.listen(0, "127.0.0.1", r));
   stubUrl = `http://127.0.0.1:${stub.address().port}`;
   if (ON_PG) { PG_URL = await PG.freshDatabase("ca_enrol_work"); process.env.DATABASE_URL = PG_URL; }
-  // the pace of a top-up's collection off, so the top-up below counts windows exactly (test/enrolUse.test.js tests it)
+  // the collection's pace off, as on the second server below (test/enrolUse.test.js tests it); since 2026-11-30 no top-up
+  // collects, so here it only matters to the test that checks it collects nothing
   base = await start({ MOUSE_USE_MINUTES_PER_SAMPLE: "0" });
 });
 
@@ -561,28 +563,42 @@ test("the onboarding answer says where the enrolment stands: pad, work, confirm,
   assert.equal(ob.mousePhase, "enrolled");
 });
 
-test("a trained profile's top-up still collects from ordinary use, and its confirmation rebuilds the model from the newest eight", async () => {
+test("a trained profile's top-up takes the work session's tasks, not ordinary use, and its confirmation rebuilds the model from the newest eight", async () => {
   const sub = 7009;
   await padDone(sub);
   await workDone(sub);
   assert.equal((await confirm(sub)).status, 202);
   await built(sub);
+  // not open: a task is no top-up
+  const shut = await task(sub, sample(`${sub} top 0`));
+  assert.equal(shut.status, 409, JSON.stringify(shut.d));
+  assert.equal(shut.d.error, "already_enrolled");
   const open = await call("POST", "/v1/mouse/topup/open", sub, {});
   assert.equal(open.status, 200, JSON.stringify(open.d));
-  assert.deepEqual(open.d.topUp, { added: 0, needed: 4, pendingWindows: 0, sampleWindows: 55 });
-  // a sample of the work session is no top-up
-  const work = await task(sub, sample(`${sub} task 9`));
-  assert.equal(work.status, 409, JSON.stringify(work.d));
-  assert.equal(work.d.error, "already_enrolled");
-  const checks = useChecks(`${sub} top`, FULL);
+  const until = open.d.topUp.until;
+  assert.deepEqual(open.d.topUp, { open: true, until, added: 0, needed: 4, ready: false, mode: "work", sampleWindows: 55 });
+  // the checks of ordinary use give it nothing
+  const checks = useChecks(`${sub} use`, FULL);
   let d;
   for (const c of checks) d = (await check(sub, c)).d;
   assert.equal(d.checked, true, "the profile goes on judging");
-  assert.equal(d.topUp.added, 4);
-  assert.equal(d.topUp.ready, true);
+  assert.deepEqual(d.topUp, { open: true, until, added: 0, needed: 4, ready: false, mode: "work", sampleWindows: 55 });
+  assert.equal(await count("mouse_use_windows", sub), 0);
+  assert.equal(await useState(sub), 0, "no collection was started");
+  // the tasks do
+  const tops = tasks(sub, "top");
+  for (const [i, w] of tops.entries()) {
+    const r = await task(sub, w);
+    assert.equal(r.status, 200, JSON.stringify(r.d));
+    assert.deepEqual(r.d.topUp, { open: true, until, added: i + 1, needed: 4, ready: i === 3, mode: "work", sampleWindows: 55 });
+    assert.equal(r.d.work, undefined, "a top-up is not a first enrolment's work session");
+  }
   const st = await status(sub);
+  assert.equal(st.phase, "enrolled");
   assert.equal(st.topUpAdded, 4);
-  assert.equal(st.workAdded, 0, "a top-up is not the work session");
+  assert.deepEqual(st.topUp, { open: true, until, added: 4, needed: 4, ready: true, mode: "work", sampleWindows: 55 });
+  assert.equal(st.workAdded, 0, "a top-up is not a first enrolment's work session");
+  for (const k of OLD_STATUS) assert.ok(k in st, `status field ${k}`);
   await sleep(300);
   assert.equal(trainingsOf(sub).length, 1, "no passkey after them: the model is as it was");
   const done = await confirm(sub);
@@ -590,12 +606,13 @@ test("a trained profile's top-up still collects from ordinary use, and its confi
   assert.equal(done.d.training, true);
   for (let i = 0; i < 100 && trainingsOf(sub).length < 2; i++) await sleep(100);
   assert.equal(trainingsOf(sub).length, 2, `the model was not rebuilt:\n${log.slice(-2000)}`);
-  // the newest eight in time order: the work session's four, then the top-up's four of ordinary use
-  modelIs(trainingsOf(sub)[1].positiveWindows, tasks(sub).concat(collected(checks).samples));
+  // the newest eight in time order: the enrolment's four tasks, then the top-up's four
+  modelIs(trainingsOf(sub)[1].positiveWindows, tasks(sub).concat(tops));
   await built(sub, 2);
   assert.equal(await count("mouse_samples", sub), 12);
   assert.equal(await count("mouse_topup_samples", sub), 0);
   assert.equal(await count("mouse_use_windows", sub), 0);
+  assert.equal((await status(sub)).topUp, null, "the confirmation closes the top-up");
 });
 
 test("MOUSE_ENROL_FROM=use: the second half from ordinary use as before, and a sample of the work session is refused", async () => {
@@ -664,10 +681,18 @@ test("MOUSE_ENROL_USE_SAMPLES=0: eight pad samples and no second half, so no wor
   assert.ok(r.d.jobId, "the build is queued");
   await built(sub, 1, padOnly);
   assert.deepEqual(trainingsOf(sub)[0].positiveWindows, sessions.flat(), "the 440 windows of the six samples, whole and in order");
-  // its top-up samples are cut all the same: a top-up is half a profile of 55-window samples
-  const top = await callAt(padOnly, "POST", "/v1/mouse/enroll", sub, { windows: windowsOf(stream(1140, `${sub} long top`)), topUp: true });
-  assert.equal(top.status, 202, JSON.stringify(top.d));
-  assert.deepEqual((await rows("SELECT window_count FROM mouse_topup_samples WHERE user_id = ?", sub)).map((x) => x.window_count), [55]);
+  // its top-up is the work session's tasks all the same, of exactly 55 windows: a top-up is half a profile of 55-window
+  // samples, and no pad sample is one, with the gateway's word or without
+  assert.equal((await callAt(padOnly, "POST", "/v1/mouse/topup/open", sub, {})).status, 200);
+  const padTop = await callAt(padOnly, "POST", "/v1/mouse/enroll", sub, { windows: windowsOf(stream(1140, `${sub} long top`)), topUp: true });
+  assert.equal(padTop.status, 409, JSON.stringify(padTop.d));
+  assert.equal(padTop.d.error, "already_enrolled");
+  const longTop = await task(sub, windowsOf(stream(1140, `${sub} long top`)), padOnly);
+  assert.equal(longTop.status, 422, JSON.stringify(longTop.d));
+  const top = await task(sub, sample(`${sub} top 0`), padOnly);
+  assert.equal(top.status, 200, JSON.stringify(top.d));
+  assert.equal(top.d.topUp.mode, "work");
+  assert.deepEqual((await rows("SELECT window_count, source FROM mouse_topup_samples WHERE user_id = ?", sub)), [{ window_count: 55, source: "work" }]);
 });
 
 // ---- regressions of the review of 2026-11-30 (its probe: four work samples of 110 windows left no pad window in the
@@ -753,7 +778,7 @@ test("requests at once: two confirmations move the samples once, the same task t
   assert.equal(st.workAdded, 4);
 });
 
-test("each waiting sample says where it comes from: the work session's, and ordinary use's (a top-up's too)", async () => {
+test("each waiting sample says where it comes from: the work session's (a first enrolment's or a top-up's), and ordinary use's", async () => {
   const sub = 7020;
   await padDone(sub);
   assert.equal((await task(sub, sample(`${sub} task 0`))).status, 202);
@@ -764,14 +789,23 @@ test("each waiting sample says where it comes from: the work session's, and ordi
   assert.equal((await confirm(trainedSub)).status, 202);
   await built(trainedSub);
   assert.equal((await call("POST", "/v1/mouse/topup/open", trainedSub, {})).status, 200);
-  for (const c of useChecks(`${trainedSub} top`, 4)) await check(trainedSub, c);   // the first remembered, then 60 windows: one sample
-  assert.equal(await count("mouse_topup_samples", trainedSub), 1);
-  // a top-up sample sent with the caller's word (a client that makes them on the pad)
+  for (const c of useChecks(`${trainedSub} top`, 4)) await check(trainedSub, c);   // until 30 Nov: the first remembered, then 60 windows, one sample
+  assert.equal(await count("mouse_topup_samples", trainedSub), 0, "the checks gave the top-up nothing");
+  // a pad sample with the gateway's word (a client that made its top-up on the pad) is no top-up sample now
   const word = await call("POST", "/v1/mouse/enroll", trainedSub, { windows: sample(`${trainedSub} top pad`), topUp: true });
-  assert.equal(word.status, 202, JSON.stringify(word.d));
-  assert.deepEqual(word.d.topUp, { added: 2, needed: 4 });
-  assert.deepEqual((await rows("SELECT source FROM mouse_topup_samples WHERE user_id = ? ORDER BY id", trainedSub)).map((x) => x.source), ["use", "use"]);
-  assert.equal((await status(trainedSub)).topUpAdded, 2);
+  assert.equal(word.status, 409, JSON.stringify(word.d));
+  assert.equal(word.d.error, "already_enrolled");
+  const top = await task(trainedSub, sample(`${trainedSub} top 0`));
+  assert.equal(top.status, 200, JSON.stringify(top.d));
+  assert.equal(top.d.topUp.added, 1);
+  assert.deepEqual((await rows("SELECT source FROM mouse_topup_samples WHERE user_id = ? ORDER BY id", trainedSub)).map((x) => x.source), ["work"]);
+  assert.equal((await status(trainedSub)).topUpAdded, 1);
+  // and ordinary use's: the second half of a first enrolment with MOUSE_ENROL_FROM=use, collected from the checks
+  const useUrl = await useServer();
+  const useSub = 7028;
+  await padDone(useSub, useUrl);
+  for (const c of useChecks(`${useSub} use`, 4)) assert.equal((await callAt(useUrl, "POST", "/v1/mouse/check", useSub, { windows: c })).status, 200);
+  assert.deepEqual((await rows("SELECT source FROM mouse_topup_samples WHERE user_id = ?", useSub)).map((x) => x.source), ["use"]);
 });
 
 test("a change from MOUSE_ENROL_FROM=use to the work session in the middle of an enrolment (this deploy): the samples of ordinary use are not taken as tasks", async () => {
@@ -845,17 +879,20 @@ test("a lock and a check of the collection from ordinary use at once (MOUSE_ENRO
   console.log(`[lock race, ordinary use] ${ROUNDS} rounds: check handled ${seen.handled}, refused as locked ${seen.refused}`);
 });
 
-test("a lock and a top-up sample at once, with the caller's word or from the checks: nothing waits after the lock", async () => {
+test("a lock and a top-up's task at once, and a lock and a check while the top-up is open: nothing waits after the lock", async () => {
   const sub = 7026;
   await padDone(sub);
   await workDone(sub);
   assert.equal((await confirm(sub)).status, 202);
   await built(sub);
-  const word = await raceLock(sub, (i) => call("POST", "/v1/mouse/enroll", sub, { windows: sample(`${sub} top race ${i}`), topUp: true }));
   assert.equal((await call("POST", "/v1/mouse/topup/open", sub, {})).status, 200);
+  // the lock drops what waits and leaves the top-up open (the passkey that lifts it says who is there), so each round's
+  // task is the first of the top-up again, or refused as locked
+  const tasksSeen = await raceLock(sub, (i) => task(sub, sample(`${sub} top race ${i}`)));
   const checks = await raceLock(sub, (i) => check(sub, useChecks(`${sub} top check race ${i}`, 1)[0]));
-  console.log(`[lock race, top-up] ${ROUNDS} rounds each: with the word ${word.handled}/${word.refused}, from the checks ${checks.handled}/${checks.refused} (handled / refused as locked)`);
+  console.log(`[lock race, top-up] ${ROUNDS} rounds each: tasks ${tasksSeen.handled}/${tasksSeen.refused}, checks ${checks.handled}/${checks.refused} (handled / refused as locked)`);
   assert.equal(await count("mouse_samples", sub), 8, "the profile's samples are as they were");
+  assert.equal((await task(sub, sample(`${sub} top after`))).status, 200, "the top-up goes on after the lock");
 });
 
 test("a lock and the confirmation at once: either the samples were confirmed first, or the confirmation is refused and nothing waits", async () => {
@@ -936,21 +973,22 @@ test("a top-up's opening and a top-up sample at once: the sample is dropped by t
   assert.equal((await confirm(sub)).status, 202);
   await built(sub);
   const open = () => call("POST", "/v1/mouse/topup/open", sub, {});
-  const top = (seed) => call("POST", "/v1/mouse/enroll", sub, { windows: sample(seed), topUp: true });
+  const top = (seed) => task(sub, sample(seed));   // a top-up's task (2026-11-30)
   const seen = { before: 0, after: 0 };
   for (let i = 0; i < ROUNDS; i++) {
     assert.equal((await open()).status, 200);
-    assert.equal((await top(`${sub} top ${i} a`)).status, 202);   // one waits in this top-up
+    assert.equal((await top(`${sub} top ${i} a`)).status, 200);   // one waits in this top-up
     const [s, o] = await Promise.all([top(`${sub} top ${i} b`), later(i, open)]);
-    assert.equal(s.status, 202, JSON.stringify(s.d));
+    assert.equal(s.status, 200, JSON.stringify(s.d));
     assert.equal(o.status, 200, JSON.stringify(o.d));
     const waiting = await count("mouse_topup_samples", sub);
     if (!waiting) {   // the sample first, beside the one waiting: the opening dropped both
-      assert.deepEqual(s.d.topUp, { added: 2, needed: 4 }, `round ${i}`);
+      assert.equal(s.d.topUp.added, 2, `round ${i}`);
       seen.before++;
     } else {   // after the opening: the new top-up's only sample
       assert.equal(waiting, 1, `round ${i}`);
-      assert.deepEqual(s.d.topUp, { added: 1, needed: 4 }, `round ${i}: the sample was counted with one the opening dropped`);
+      assert.equal(s.d.topUp.added, 1, `round ${i}: the sample was counted with one the opening dropped`);
+      assert.equal(s.d.topUp.until, o.d.topUp.until, `round ${i}: and in the new top-up's hour`);
       seen.after++;
     }
   }
@@ -958,27 +996,58 @@ test("a top-up's opening and a top-up sample at once: the sample is dropped by t
   assert.equal(await count("mouse_samples", sub), 8, "the profile's samples are as they were");
 });
 
-test("a trained profile's top-up sample is its last 55 windows, so four long ones leave the earlier samples in the rebuilt model", async () => {
+test("a trained profile's top-up task is exactly 55 windows, so the rebuilt model keeps the four samples before it", async () => {
   const sub = 7027;
   await padDone(sub);
   await workDone(sub);
   assert.equal((await confirm(sub)).status, 202);
   await built(sub);
-  const long = [0, 1, 2, 3].map((i) => windowsOf(stream(1140, `${sub} long top ${i}`)));
-  for (const [i, w] of long.entries()) {
-    const r = await call("POST", "/v1/mouse/enroll", sub, { windows: w, topUp: true });
-    assert.equal(r.status, 202, JSON.stringify(r.d));
-    assert.deepEqual(r.d.topUp, { added: i + 1, needed: 4 });
+  assert.equal((await call("POST", "/v1/mouse/topup/open", sub, {})).status, 200);
+  // until 30 Nov a longer top-up sample was cut to its last 55 windows; a task of another size is refused, as in the
+  // enrolment's work session
+  const long = await task(sub, windowsOf(stream(1140, `${sub} long top`)));
+  assert.equal(long.status, 422, JSON.stringify(long.d));
+  assert.equal(long.d.have, 110);
+  assert.equal(long.d.needWindows, 55);
+  assert.equal(await count("mouse_topup_samples", sub), 0);
+  const tops = tasks(sub, "top");
+  for (const [i, w] of tops.entries()) {
+    const r = await task(sub, w);
+    assert.equal(r.status, 200, JSON.stringify(r.d));
+    assert.equal(r.d.topUp.added, i + 1);
     assert.equal(r.d.sessionWindows, 55);
   }
-  const waiting = await rows("SELECT windows, window_count FROM mouse_topup_samples WHERE user_id = ? ORDER BY id", sub);
-  assert.deepEqual(waiting.map((x) => x.window_count), [55, 55, 55, 55]);
-  waiting.forEach((x, k) => assert.deepEqual(JSON.parse(x.windows), long[k].slice(-55), `top-up sample ${k}: its last 55 windows`));
+  assert.deepEqual((await rows("SELECT window_count FROM mouse_topup_samples WHERE user_id = ? ORDER BY id", sub)).map((x) => x.window_count), [55, 55, 55, 55]);
   assert.equal((await confirm(sub)).status, 202);
   for (let i = 0; i < 100 && trainingsOf(sub).length < 2; i++) await sleep(100);
   assert.equal(trainingsOf(sub).length, 2, `the model was not rebuilt:\n${log.slice(-2000)}`);
-  // the newest eight samples in time order: the work session's four (earlier), then the top-up's four, cut
-  modelIs(trainingsOf(sub)[1].positiveWindows, tasks(sub).concat(long.map((w) => w.slice(-55))));
+  // the newest eight samples in time order: the work session's four (earlier), then the top-up's four
+  modelIs(trainingsOf(sub)[1].positiveWindows, tasks(sub).concat(tops));
+  await built(sub, 2);
+});
+
+test("a top-up's tasks at once: the same task twice is kept once, six fill four places, two confirmations move them once", async () => {
+  const sub = 7101;
+  await padDone(sub);
+  await workDone(sub);
+  assert.equal((await confirm(sub)).status, 202);
+  await built(sub);
+  assert.equal((await call("POST", "/v1/mouse/topup/open", sub, {})).status, 200);
+  const w = sample(`${sub} the same top`);
+  const twice = await Promise.all([task(sub, w), task(sub, w)]);
+  assert.deepEqual(twice.map((x) => x.status).sort(), [200, 422], JSON.stringify(twice.map((x) => x.d)));
+  assert.equal(await count("mouse_topup_samples", sub), 1, "the same movement is kept once");
+  assert.equal((await call("POST", "/v1/mouse/topup/open", sub, {})).status, 200);   // the passkey again: from nothing
+  const answers = await Promise.all([0, 1, 2, 3, 4, 5].map((i) => task(sub, sample(`${sub} top ${i}`))));
+  const kept = answers.filter((x) => x.status === 200);
+  assert.equal(kept.length, 4, JSON.stringify(answers.map((x) => x.d)));
+  assert.ok(answers.filter((x) => x.status !== 200).every((x) => x.status === 409 && x.d.error === "topup_full"), JSON.stringify(answers.map((x) => x.d)));
+  assert.deepEqual(kept.map((x) => x.d.topUp.added).sort(), [1, 2, 3, 4]);
+  assert.equal(await count("mouse_topup_samples", sub), 4, "never more than four wait");
+  const both = await Promise.all([confirm(sub), confirm(sub)]);
+  assert.deepEqual(both.map((x) => x.status).sort(), [202, 409], JSON.stringify(both.map((x) => x.d)));
+  assert.equal(await count("mouse_samples", sub), 12, "the four were moved once");
+  assert.equal(await count("mouse_topup_samples", sub), 0);
   await built(sub, 2);
 });
 

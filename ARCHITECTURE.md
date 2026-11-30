@@ -245,8 +245,8 @@ option — a rise in these is either an outage or someone arranging one.
   its samples from ordinary use did not (docs/MOUSE_MODALITY.md, artifacts/phase7/onesit_*), but the movement
   collected right after the pad (27-29 Nov, now `MOUSE_ENROL_FROM=use`) was the user filling time, not working. With
   `use` ca-service collects the windows of the user's checks instead (each distinct window once, a sample every 55,
-  each client's first check of the collection only remembered, at a pace of one sample's worth in three minutes); a
-  trained profile's top-up always collects that way. Either way the four wait outside the profile, an hour at most,
+  each client's first check of the collection only remembered, at a pace of one sample's worth in three minutes). A
+  trained profile's top-up never collects from use (below). Either way the four wait outside the profile, an hour at most,
   and the gateway's confirmation, with the step-up token of a passkey, moves them in and queues the model. Nothing
   else builds a first model: a first enrolment's pad samples, and top-up samples, are cut to their last 55 windows.
   Enrolment samples, the confirmation, the collection, a lock, a reset and a top-up's opening run in one per-user
@@ -404,9 +404,15 @@ inference on that process — the fix is gunicorn with separate inference and tr
   never reaches a model. While a channel's pad or passage screen of a top-up is open the SDK does not judge that
   channel. For one day the last sample ended the top-up by itself, and whoever took the seat within the quarter of
   an hour of the passkey could finish it.
-  The mouse since 2026-11-27: a top-up's four samples are ordinary use, as half of an enrolment is. The passkey that
-  buys the grant also opens the top-up at ca-service, which for an hour collects from the checks the profile
-  accepted while it goes on judging; the grant and the waiting samples live an hour too, and no pad is shown.
+  The mouse since 2026-12-01: a top-up's four samples are the work session's four guided tasks, one sample of exactly
+  55 windows each with `source: "work"`, never ordinary use (the owner, 30 Nov: samples never come from real use; what
+  had accepted him were samples from more than one sitting, and "+" on a later day adds one). The passkey opens the
+  top-up at ca-service for an hour; while it is open the enrolment route takes such task samples (four at most, the
+  same checks as an enrolment task) and checks collect nothing for it. The SDK pauses its own mouse checks while the
+  tasks run and marks the page (`data-continuum-samples`); the extension pauses its mouse checks on that page only
+  while ca-service's mouse status confirms the top-up open, until its end at the latest, and not at all when the status
+  cannot be read, so the mark alone never silences it. From 2026-11-27 to 30 Nov the four came from the checks of
+  ordinary use the profile accepted.
 - Public API: `getRiskToken`, `riskHeader`, `isLocked`, `identify`, `onReady`,
   `requireStepUp(modality, onSuccess)`.
 

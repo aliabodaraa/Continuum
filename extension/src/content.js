@@ -138,7 +138,9 @@
   }
   // The last 60 mouse windows, every 1.6 s while the pointer moves (as the SDK).
   function mouseTick() {
-    if (!capturing() || lockEl || mouseInFlight || mouseWindows.length < MOUSE_N) return;
+    if (!capturing() || lockEl) return;
+    if (sdkSamples()) { dropMouse(); return; }   // a mouse top-up's samples on this page, the server says (below, sdkSamples)
+    if (mouseInFlight || mouseWindows.length < MOUSE_N) return;
     var last = mouseWindows[mouseWindows.length - 1].k;
     if (last === lastMouseKey) return;   // no new movement since the last check
     lastMouseKey = last;
@@ -269,12 +271,13 @@
   function hideLock() { if (lockEl) { try { lockEl.remove(); } catch (e) {} lockEl = null; } }
 
   // ---- the request for the passkey once the mouse samples of ordinary use are ready (background.js state.mouseUse) ----
-  // Half of a mouse enrolment, and a top-up, are collected by the server from this extension's checks. When they are
-  // ready the passkey is needed once: a small card at the top of the page says so and opens the gateway's page. It
-  // covers nothing and blocks nothing; "Later" silences it on every page for ten minutes.
+  // Half of a first mouse enrolment is collected by the server from this extension's checks (MOUSE_ENROL_FROM=use). When
+  // they are ready the passkey is needed once: a small card at the top of the page says so and opens the gateway's page.
+  // It covers nothing and blocks nothing; "Later" silences it on every page for ten minutes. (A trained profile's top-up
+  // was collected so from 27 to 30 Nov; it is the SDK's guided tasks now, confirmed in their own window.)
   var useToast = null;
   function hideUseToast() { if (useToast) { try { useToast.remove(); } catch (e) {} useToast = null; } }
-  function showUseToast(kind) {
+  function showUseToast() {
     if (useToast || dead || lockEl || onGatewayPage() || isAuthOrigin(origin)) return;
     var dark = lookDark(), rtl = lookLang() === "ar";
     useToast = document.createElement("div");
@@ -288,14 +291,14 @@
       + '<div style="display:flex;gap:8px"><button id="__cgUseGo" style="background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;border:0;border-radius:10px;padding:8px 13px;font:700 12.5px system-ui,Tahoma,sans-serif;cursor:pointer"></button>'
       + '<button id="__cgUseLater" style="background:transparent;color:inherit;border:1px solid ' + (dark ? "rgba(255,255,255,.22)" : "rgba(15,23,42,.2)") + ';border-radius:10px;padding:8px 13px;font:700 12.5px system-ui,Tahoma,sans-serif;cursor:pointer"></button></div>';
     useToast.children[0].textContent = T("Continuum Guard: your mouse samples are ready");
-    useToast.children[1].textContent = kind === "topup" ? T("Confirm with your passkey to add them to your mouse model.") : T("Confirm with your passkey to finish setting up your mouse protection.");
+    useToast.children[1].textContent = T("Confirm with your passkey to finish setting up your mouse protection.");
     useToast.querySelector("#__cgUseGo").textContent = T("Confirm with passkey");
     useToast.querySelector("#__cgUseLater").textContent = T("Later");
     useToast.querySelector("#__cgUseGo").addEventListener("click", function () { hideUseToast(); safeSend({ type: "cg:open-enrol" }); });
     useToast.querySelector("#__cgUseLater").addEventListener("click", function () { hideUseToast(); safeSend({ type: "cg:mouse-use-later" }); });
     (document.body || document.documentElement).appendChild(useToast);
   }
-  function applyMouseUse(mu) { if (mu && mu.ask) showUseToast(mu.kind); else hideUseToast(); }
+  function applyMouseUse(mu) { if (mu && mu.ask && mu.kind === "enrol") showUseToast(); else hideUseToast(); }
 
   // The gateway's pages post their outcome into their own window; this relays it to the worker, which
   // trusts it only when sender.url is the gateway's page (Chrome sets it; a page cannot fake it).
@@ -309,7 +312,6 @@
     else if (d.type === "continuum-ext-use-consent") safeSend({ type: "cg:use-consent", consent: d.consent === true });
     else if (d.type === "continuum-ext-link") safeSend({ type: "cg:link-code", link: String(d.link || ""), code: String(d.code || "") });
     else if (d.type === "continuum-ext-enrolled") safeSend({ type: "cg:enrolled" });
-    else if (d.type === "continuum-ext-topup-open") safeSend({ type: "cg:topup-open" });
   });
 
   // The worker's answer to a hello is everything a page follows: whether it collects at all (nobody signed in, the
@@ -450,8 +452,52 @@
   document.addEventListener("drop", onDrop, true); handlers.push(["drop", onDrop]);
 
   // ---- mouse (positions + timing only) ----
+  // A website's own Continuum SDK may record a mouse top-up's samples on this page, in its guided tasks behind the
+  // passkey (sdk/guard.js mouseTopUpWork, 2026-11-30), and marks the page meanwhile (data-continuum-samples on <html>).
+  // Any script on the page, or anyone with the browser's developer tools, can write that mark, so it is a request, never
+  // a proof (review of 2026-12-01: honoured alone, it let an intruder blind the mouse channel on any page, for as long as
+  // he liked). The movement is left unchecked only while the server says this user's mouse top-up is open: the worker
+  // asks it (cg:topup-pause) when the mark appears on this page, and again every PAUSE_RECHECK_MS while it stays. The
+  // pause ends at the top-up's own end at the latest, mark or not, and with the mark. No answer, an error, or "not open"
+  // leave the checks as they are (fail closed). Asks are at least PAUSE_ASK_GAP_MS apart, however often the mark comes
+  // and goes. While the pause holds, nothing of this page's movement is checked and what it held is dropped, so neither
+  // the tasks nor the movement just before them is judged by the present model afterwards.
+  var PAUSE_ASK_GAP_MS = 10000, PAUSE_RECHECK_MS = 30000;
+  var samplesPause = { until: 0, checkedAt: 0, askedAt: 0, asking: false };
+  function sdkMark() { try { return document.documentElement.hasAttribute("data-continuum-samples"); } catch (e) { return false; } }
+  function askSamplesPause() {
+    var now = Date.now();
+    if (samplesPause.asking || now - samplesPause.askedAt < PAUSE_ASK_GAP_MS) return;
+    samplesPause.asking = true; samplesPause.askedAt = now;
+    safeSend({ type: "cg:topup-pause" }, function (res) {
+      samplesPause.asking = false;
+      // the mark gone meanwhile: the answer is for nothing on this page (a mark set again is asked about again)
+      var until = res && Number(res.until) > Date.now() && sdkMark() ? Number(res.until) : 0;
+      var began = until > 0 && !(samplesPause.until > Date.now());
+      samplesPause.until = until; samplesPause.checkedAt = Date.now();
+      if (began && sdkMark()) dropMouse();   // what this page held before the tasks is not checked afterwards either
+    });
+  }
+  // true while this page's movement is a mouse top-up's samples, as the server confirms (above)
+  function sdkSamples() {
+    if (!sdkMark()) { samplesPause.until = 0; return false; }
+    var now = Date.now();
+    if (samplesPause.until > now) {
+      if (now - samplesPause.checkedAt >= PAUSE_RECHECK_MS) askSamplesPause();   // still open? The pause holds until the answer
+      return true;
+    }
+    samplesPause.until = 0;
+    askSamplesPause();
+    return false;
+  }
+  function dropMouse() {
+    if (!mouseEvents.length && !mouseWindows.length) return;
+    mouseEvents = []; lastMouseWindows = 0; mouseWindows = []; lastMouseKey = null;
+    progress.mouse = 0; reportProgress();
+  }
   function recMouse(x, y, st, e) {
     if (lockEl || !capturing() || !channelOn("mouse")) return;
+    if (sdkSamples()) { dropMouse(); return; }
     mouseEvents.push({ t: evtTime(e), x: x, y: y, state: st });
     if (useRec) {
       if (Date.now() > useRec.until) useRec = null;

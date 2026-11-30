@@ -176,6 +176,14 @@ function repeatedSamples(samples) {
 // finish the samples and the profile learned them. Samples that have waited longer than the sitting are deleted: an
 // unfinished or unconfirmed top-up never reaches a model.
 const TOPUP_SAMPLES = Math.floor(SAMPLES_REQUIRED / 2);
+// Where a top-up's samples come from: the work session's guided tasks (2026-11-30, the owner's decision). Samples never
+// come from real use, a first enrolment stays in one sitting, and what had accepted the owner before (measured 27 Nov)
+// were samples from more than one sitting, never a profile of one. So "+" on another day gives the four tasks of the
+// enrolment's work session again, behind the passkey: the passkey opens the top-up (openTopUp) for TOPUP_OPEN_MS, the
+// browser sends each task as one sample with `source: "work"` (enrollMouse), they wait, and a second passkey moves them
+// in (confirmTopUp). From 2026-11-27 until this change a top-up collected its samples from the checks its profile
+// accepted (collectUse), so from the user's ordinary use. There is no setting that brings that back for a top-up.
+const TOPUP_SOURCE = "work";
 // Half of an enrolment comes from ordinary use (2026-11-27). A profile from one sitting on the enrolment pad turned its
 // own user down at every check: the owner's of 25 and 27 Nov, and, replayed, his six dot-pad samples of one sitting in
 // September. On the pad a person moves slowly and exactly; in ordinary use he does not, and the head scores that
@@ -189,7 +197,8 @@ const TOPUP_SAMPLES = Math.floor(SAMPLES_REQUIRED / 2);
 // the windows the user's checks carry while there is no model to score them: the distinct windows in the order they
 // arrive, cut into samples of SAMPLE_WINDOWS, as the comparison cut them (collectUse). They wait outside the profile's
 // samples (mouse_topup_samples) and reach it, and a model is built, only through confirmTopUp, which the gateway calls
-// after a passkey. A top-up of a trained profile collects the same way while it is open (openTopUp).
+// after a passkey. (A top-up of a trained profile collected the same way while it was open, from 2026-11-27 until
+// 2026-11-30; it now takes the work session's tasks, TOPUP_SOURCE above.)
 // MOUSE_ENROL_USE_SAMPLES=0 restores the enrolment of eight pad samples.
 const useSamplesSetting = Number(process.env.MOUSE_ENROL_USE_SAMPLES);
 const ENROL_USE_SAMPLES = String(process.env.MOUSE_ENROL_USE_SAMPLES || "").trim() !== "" && Number.isFinite(useSamplesSetting)
@@ -203,8 +212,8 @@ const ENROL_PAD_SAMPLES = SAMPLES_REQUIRED - ENROL_USE_SAMPLES;
 // ordinary use waited (mouse_topup_samples, marked as the work session's, for the same sitting at most), and reaches the
 // profile, and a model is built, only through confirmTopUp after the passkey (since 2026-11-30 nothing else builds a
 // first model in two halves). While they are being made the user's checks collect nothing. MOUSE_ENROL_FROM=use
-// restores the collection from ordinary use (collectUse). The top-up of a trained profile collects from ordinary use
-// either way. ENROL_USE_SAMPLES is the size of the second half whichever it is.
+// restores the collection from ordinary use (collectUse) for a first enrolment. The top-up of a trained profile takes
+// the work session's tasks either way (TOPUP_SOURCE). ENROL_USE_SAMPLES is the size of the second half whichever it is.
 const ENROL_FROM = (() => {
   const v = String(process.env.MOUSE_ENROL_FROM || "").trim().toLowerCase();
   if (v && v !== "work" && v !== "use") console.warn(`[mouse] MOUSE_ENROL_FROM=${v} is neither "work" nor "use": the work session is used`);
@@ -214,8 +223,9 @@ const ENROL_FROM = (() => {
 const SECOND_HALF = ENROL_USE_SAMPLES ? ENROL_FROM : null;
 const COUNT_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
 const tasksComeNext = (n) => (n === 1 ? "One short task comes next." : `${COUNT_WORDS[n] || n} short tasks come next.`);
-// Ordinary use gives a sample far more slowly than the pad (the owner: four in about ten minutes of work), so a top-up
-// stays open for an hour and a waiting sample is kept a little longer than that.
+// A top-up stays open for an hour after its passkey, and a waiting sample is kept a little longer than that. The hour
+// was set for the collection from ordinary use (four samples in about ten minutes of the owner's work) and stays for the
+// work session's four tasks, which a user may leave and take up again later in the hour.
 const TOPUP_OPEN_MS = 60 * 60000;
 const TOPUP_SITTING_MS = TOPUP_OPEN_MS + 60000;
 const TOPUP_OPEN_KEY = "mouse_topup_open";
@@ -230,7 +240,8 @@ const USE_EXTENSION_FIRST_MS = 5 * 60000;
 // The first check a client sends once a collection has started carries that page's last 60 windows, so movement made
 // before this moment: on a site whose pad the browser extension watched too, the pad's own last movement (the owner's
 // first enrolment with this flow, 2026-11-28, on the demo site with the extension: the first of its samples of
-// "ordinary use" moved as the pad does); for a top-up, movement from before its passkey. So each client's first check
+// "ordinary use" moved as the pad does); for a top-up (while it collected, until 2026-11-30), movement from before its
+// passkey. So each client's first check
 // of a collection is only remembered (`used` 2: its windows are never offered for a sample, now or later) and the
 // movement after it is collected. The site's SDK empties its own recorder at that moment, so for it this costs one
 // check of movement.
@@ -264,31 +275,46 @@ async function useSourceAllows(userId, client) {
   return !(ext && now - Number(ext.at) < USE_EXTENSION_FIRST_MS);
 }
 const timeText = (ms) => new Date(ms).toISOString().slice(0, 19).replace("T", " ");   // as the database writes created_at
-// The samples that wait for a passkey, of one kind (`source`): "work", the work session's, or "use", the samples cut
-// from ordinary use and a trained profile's top-up. Until 2026-11-30 the rows did not say which, so a first enrolment
-// begun with MOUSE_ENROL_FROM=use and finished after the change to the work session (this deploy; a rollback is the
-// reverse) counted its samples of ordinary use as tasks, and the model mixed the halves. Now a first enrolment counts,
-// shows and confirms only the rows of its current half (waitingSource); the others are dropped with the rest at the
-// confirmation, a lock or a reset. A sample older than the sitting is dropped first, whatever its kind.
+// The samples that wait for a passkey, of one kind (`source`): "work", the work session's (a first enrolment's second
+// half, and since 2026-11-30 a trained profile's top-up), or "use", the samples cut from ordinary use (a first enrolment
+// with MOUSE_ENROL_FROM=use; a trained profile's top-up from 27 to 30 Nov). Until 2026-11-30 the rows did not say which,
+// so a first enrolment begun with MOUSE_ENROL_FROM=use and finished after the change to the work session (that deploy; a
+// rollback is the reverse) counted its samples of ordinary use as tasks, and the model mixed the halves. Now a first
+// enrolment counts, shows and confirms only the rows of its current half, and a top-up only the work session's
+// (waitingSource); the others are dropped with the rest at the confirmation, a top-up's opening, a lock or a reset. So a
+// top-up's samples of ordinary use left waiting by the version before are never counted as tasks. A sample older than
+// the sitting is dropped first, whatever its kind.
 async function topUpWaiting(userId, source) {
   const before = timeText(Date.now() - TOPUP_SITTING_MS);
   await db.run("DELETE FROM mouse_topup_samples WHERE user_id = ? AND created_at < ?", userId, before);
   await db.run("DELETE FROM mouse_use_windows WHERE user_id = ? AND created_at < ?", userId, before);
   return db.all("SELECT id, windows, window_count FROM mouse_topup_samples WHERE user_id = ? AND source = ? ORDER BY id", userId, source);
 }
-// The kind of waiting sample a user's samples are for: a trained profile's top-up is ordinary use, and a first
-// enrolment's second half is MOUSE_ENROL_FROM's.
-const waitingSource = (enrolled) => (enrolled ? "use" : ENROL_FROM);
+// The kind of waiting sample a user's samples are for: a trained profile's top-up is the work session's (TOPUP_SOURCE),
+// and a first enrolment's second half is MOUSE_ENROL_FROM's.
+const waitingSource = (enrolled) => (enrolled ? TOPUP_SOURCE : ENROL_FROM);
 // One user's enrolment, one request at a time (2026-11-30): the phase, the checks against the samples on file and
 // waiting, and the write that follows them run in the user's own transaction (lib/userTx.js), the lock's deletes too
 // (lib/lock.js). Before, two samples sent at once could both pass as new movement, or both take the work session's last
 // place, two confirmations at once could move the samples twice, and a sample that met a lock could wait through it.
 // So each of them first looks again, inside that transaction, whether the account is locked (lockedNow).
 const lockedNow = (userId) => lock.isLocked(userId);
-// Until when this trained user's top-up collects from his checks (openTopUp), or null.
+// Until when this trained user's top-up takes the work session's samples (openTopUp), or null.
 async function topUpOpenUntil(userId) {
   const o = await decisionState.get(userId, TOPUP_OPEN_KEY, null);
   return o && Number(o.until) > Date.now() ? Number(o.until) : null;
+}
+// What a client is told of a trained user's open top-up, in the answers of its opening, of its samples, of the scored
+// checks and of the status: until when it is open (ms since 1970), how many of its samples wait, whether they are all
+// there, and that they are the work session's tasks of exactly sampleWindows windows each.
+function topUpInfo(until, waiting) {
+  const added = Math.min(waiting, TOPUP_SAMPLES);
+  return { open: true, until, added, needed: TOPUP_SAMPLES, ready: added >= TOPUP_SAMPLES, mode: TOPUP_SOURCE, sampleWindows: SAMPLE_WINDOWS };
+}
+// How many of the top-up's samples wait, without the clean-up of topUpWaiting: for the checks, which only report it.
+async function topUpCount(userId) {
+  return (await db.get("SELECT COUNT(*) AS n FROM mouse_topup_samples WHERE user_id = ? AND source = ? AND created_at >= ?",
+    userId, TOPUP_SOURCE, timeText(Date.now() - TOPUP_SITTING_MS))).n;
 }
 // Everything collected and not yet confirmed, dropped: at a reset, and at a lock (lib/lock.js does the same deletes).
 async function dropCollected(userId) {
@@ -300,8 +326,9 @@ async function dropCollected(userId) {
 }
 
 const useHash = (w) => crypto.createHash("sha1").update(JSON.stringify(w)).digest("base64");
-// A sample cut from ordinary use passes the checks of a pad sample: step sizes that vary, and movement not on file
-// already. The second one matters right after the pad, whose movement the page's own recorder also holds.
+// A sample cut from ordinary use (a first enrolment with MOUSE_ENROL_FROM=use; a trained profile's top-up no longer
+// collects, TOPUP_SOURCE) passes the checks of a pad sample: step sizes that vary, and movement not on file already.
+// The second one matters right after the pad, whose movement the page's own recorder also holds.
 async function useSampleOk(userId, sample) {
   if (stepSpreadPx(sample) < MIN_STEP_IQR_PX) return false;
   const runs = stepRuns(sample);
@@ -310,6 +337,8 @@ async function useSampleOk(userId, sample) {
   for (const s of others) if (repeatShare(runs, stepRuns(JSON.parse(s.windows))) > REPEAT_LIMIT) return false;
   return true;
 }
+// The collection from ordinary use, for the second half of a first enrolment with MOUSE_ENROL_FROM=use only (checkMouse,
+// while there is no model; a trained profile's top-up used it from 2026-11-27 to 11-30 and no longer does).
 // The windows of one check join the user's collection, each distinct window once, in the order they arrive; whenever
 // SAMPLE_WINDOWS of them are there a sample is cut and waits with the others. A check carries the page's last windows,
 // so most of them were seen with the check before: `hash` keeps them out. A client's first check of the collection is
@@ -412,9 +441,10 @@ async function enrolPartRefusal(userId, work) {
       ? "The pad's samples are on file. The rest of the enrolment comes from the work session's tasks, and the passkey then confirms it."
       : "The pad's samples are on file. The rest of the enrolment comes from ordinary use of the site, and the passkey then confirms it." } };
 }
-// A trained user's top-up opens: for an hour his checks also give samples of his ordinary use (checkMouse). The caller
-// (the gateway) comes here only with a passkey verified moments before, as for a reset. What was collected before is
-// dropped: a top-up holds movement made after its passkey only (the clients empty their own buffers at this moment).
+// A trained user's top-up opens: for an hour his profile takes the work session's tasks as samples (enrollMouse,
+// `source: "work"`, since 2026-11-30; from 27 Nov until then his checks gave samples of his ordinary use). The caller
+// (the gateway, or the demo app through it) comes here only with a passkey verified moments before, as for a reset.
+// Whatever waited before is dropped: a top-up holds movement made after its passkey only.
 // In the user's own transaction (lib/userTx.js, 2026-11-30), as the lock's deletes: a top-up sample handled at the same
 // moment is either stored before the opening, and dropped by it, or after it, and is then the new top-up's. Until then
 // a sample stored while the opening ran escaped its deletes and joined the new top-up as movement from before its passkey.
@@ -422,8 +452,9 @@ function openTopUp(userId) {
   return userTx(userId, async () => {
     if (!(await mouseEnrolled(userId))) return { status: 409, body: { ok: false, error: "not_enrolled" } };
     await dropCollected(userId);
-    await decisionState.set(userId, TOPUP_OPEN_KEY, { until: Date.now() + TOPUP_OPEN_MS });
-    return { status: 200, body: { ok: true, open: true, expiresInMs: TOPUP_OPEN_MS, topUp: { added: 0, needed: TOPUP_SAMPLES, pendingWindows: 0, sampleWindows: SAMPLE_WINDOWS } } };
+    const until = Date.now() + TOPUP_OPEN_MS;
+    await decisionState.set(userId, TOPUP_OPEN_KEY, { until });
+    return { status: 200, body: { ok: true, open: true, expiresInMs: TOPUP_OPEN_MS, topUp: topUpInfo(until, 0) } };
   });
 }
 // The end of a top-up: its samples join the profile's samples, in the order they were made, and the model is rebuilt
@@ -460,16 +491,17 @@ async function confirmTopUp(userId) {
       await dropCollected(userId);
       return { queue: "enrol" };
     }
-    const waiting = await topUpWaiting(userId, "use");
+    // a trained profile's top-up: the work session's tasks (TOPUP_SOURCE)
+    const waiting = await topUpWaiting(userId, TOPUP_SOURCE);
     if (waiting.length < TOPUP_SAMPLES) {
       return { status: 409, body: { ok: false, error: "topup_incomplete", topUp: { added: waiting.length, needed: TOPUP_SAMPLES },
-        note: `A top-up is ${TOPUP_SAMPLES} samples made in one sitting, and ${waiting.length} are waiting. A sample that waited longer than an hour was removed.` } };
+        note: `A top-up is ${TOPUP_SAMPLES} tasks of the work session made in one sitting, and ${waiting.length} are waiting. A sample that waited longer than an hour was removed.` } };
     }
     for (const w of waiting.slice(0, TOPUP_SAMPLES)) {
       await db.run("INSERT INTO mouse_samples (user_id, windows, window_count) VALUES (?, ?, ?)", userId, w.windows, w.window_count);
     }
     await dropCollected(userId);
-    await decisionState.clear(userId, TOPUP_OPEN_KEY);   // the top-up is over: his checks give no more samples
+    await decisionState.clear(userId, TOPUP_OPEN_KEY);   // the top-up is over: it takes no more samples
     return { queue: "top-up" };
   });
   if (done.status) return done;
@@ -484,9 +516,9 @@ async function confirmTopUp(userId) {
     samplesOnFile: SAMPLES_REQUIRED, samplesRequired: SAMPLES_REQUIRED, message: "Building your mouse model from your samples: usually under a minute." } };
 }
 
-// An enrolment sample: of the pad, of the work session, or of a trained profile's top-up. Everything from the checks of
-// the user's state to the write runs in one transaction per user (userTx); the model a sample completes (the
-// enrolment of eight pad samples only) is queued after it.
+// An enrolment sample: of the pad, of the work session, or of a trained profile's top-up (a task of the work session
+// too, since 2026-11-30). Everything from the checks of the user's state to the write runs in one transaction per user
+// (userTx); the model a sample completes (the enrolment of eight pad samples only) is queued after it.
 async function enrollMouse(userId, windows, opts = {}) {
   const r = await userTx(userId, () => enrolSample(userId, windows, opts));
   if (r.queue) {
@@ -507,19 +539,27 @@ async function enrolSample(userId, windows, opts) {
   // Once the profile exists it takes no plain enrolment sample, as typing since 2026-10-05. Until 2026-10-24 any
   // sample sent here was stored and rebuilt the profile from the newest ones, with no passkey ("+ train"), so
   // anyone at an unlocked session could replace the profile with their own movement. It takes samples again only
-  // as a top-up: the caller (the gateway) sets opts.topUp for a request that carries its grant from a passkey
-  // verified moments before, and for no other. Enrolling from nothing needs a reset, which asks for the passkey too.
-  // The work session is part of a first enrolment only, so a trained profile takes none of its samples, top-up or not.
+  // as a top-up, and since 2026-11-30 only the work session's tasks (TOPUP_SOURCE), only while a top-up is open: the
+  // passkey opens it (openTopUp, which the gateway calls only with a passkey verified moments before) and a second
+  // passkey confirms its samples (confirmTopUp). The open top-up is the gate, as it was for the collection from ordinary
+  // use it replaces; the gateway's word opts.topUp (its grant from the first passkey, which until then let a pad sample
+  // in) is neither needed nor enough. A pad sample is never a top-up sample now. Enrolling from nothing needs a reset,
+  // which asks for the passkey too.
   const enrolled = await mouseEnrolled(userId);
-  if (enrolled && (!opts.topUp || work)) {
-    return { status: 409, body: { ok: false, error: "already_enrolled",
-      note: (work ? "The work session is part of a first enrolment, and this mouse profile is trained. " : "The mouse profile is trained. ")
-        + "It takes more samples only after the user's passkey (a top-up); a reset (passkey) starts again." } };
-  }
-  // A top-up that has its samples takes no more: they wait for the passkey (confirmTopUp).
-  if (enrolled && (await topUpWaiting(userId, "use")).length >= TOPUP_SAMPLES) {
-    return { status: 409, body: { ok: false, error: "topup_full", topUp: { added: TOPUP_SAMPLES, needed: TOPUP_SAMPLES },
-      note: "This top-up has its samples. They are added to the mouse model once the passkey confirms them." } };
+  let openUntil = null;
+  if (enrolled) {
+    openUntil = work ? await topUpOpenUntil(userId) : null;
+    if (!openUntil) {
+      return { status: 409, body: { ok: false, error: "already_enrolled",
+        note: "The mouse profile is trained. It takes more samples only in a top-up, which the user's passkey opens for an hour: "
+          + `${TOPUP_SAMPLES} tasks of the work session, sent with source "work", then the passkey again. A reset (passkey) starts again.` } };
+    }
+    // A top-up that has its samples takes no more: they wait for the passkey (confirmTopUp).
+    const waiting = (await topUpWaiting(userId, TOPUP_SOURCE)).length;
+    if (waiting >= TOPUP_SAMPLES) {
+      return { status: 409, body: { ok: false, error: "topup_full", topUp: topUpInfo(openUntil, waiting),
+        note: "This top-up has its samples. They are added to the mouse model once the passkey confirms them." } };
+    }
   }
   // A first enrolment takes ENROL_PAD_SAMPLES from the pad and no more. The rest comes from the work session, whose
   // samples are taken only once the pad's are on file and until the second half has its own; with MOUSE_ENROL_FROM=use
@@ -548,17 +588,18 @@ async function enrolSample(userId, windows, opts) {
   }
   // One task is one sample of SAMPLE_WINDOWS windows (2026-11-30). The model is built from the newest 440 windows
   // (retrainMouse), so before this four longer samples of the work session pushed the pad's out of it: four of 110
-  // windows left none of the pad's in the model.
+  // windows left none of the pad's in the model. A top-up's task too, so the rebuilt model is half the top-up's four and
+  // half the four samples before them.
   if (work && windows.length !== SAMPLE_WINDOWS) {
     return { status: 422, body: { ok: false, have: windows.length, needWindows: SAMPLE_WINDOWS,
       error: `A sample of the work session is one task of exactly ${SAMPLE_WINDOWS} windows; this one has ${windows.length}.` } };
   }
   // A pad sample of a first enrolment in two halves is its last SAMPLE_WINDOWS windows, as the pad cuts it (sdk/guard.js
   // mouseSampleFlow, 2026-11-30). Taken whole until then, one sample of 440 windows was a whole enrolment and built a
-  // model with no second half and no passkey. A trained profile's top-up sample too: the model is rebuilt from the newest
-  // 440 windows, half the top-up's and half earlier, and four longer top-up samples left none of the earlier ones in it.
-  // The enrolment of eight pad samples only keeps its samples whole.
-  if (!work && (enrolled || ENROL_USE_SAMPLES) && windows.length > SAMPLE_WINDOWS) windows = windows.slice(-SAMPLE_WINDOWS);
+  // model with no second half and no passkey. (A trained profile's top-up sample was cut the same way while the pad gave
+  // them; since 2026-11-30 it is a task of exactly SAMPLE_WINDOWS windows, above.) The enrolment of eight pad samples
+  // only keeps its samples whole.
+  if (!work && ENROL_USE_SAMPLES && windows.length > SAMPLE_WINDOWS) windows = windows.slice(-SAMPLE_WINDOWS);
   const spread = stepSpreadPx(windows);
   if (spread < MIN_STEP_IQR_PX) {
     return {
@@ -573,8 +614,8 @@ async function enrolSample(userId, windows, opts) {
   }
   const runs = stepRuns(windows);
   const onFile = await db.all("SELECT id, windows FROM mouse_samples WHERE user_id = ? ORDER BY id DESC", userId);
-  // a top-up's sample and a sample of the work session are compared with the samples that wait beside them too
-  for (const s of onFile.concat(enrolled || work ? await topUpWaiting(userId, waitingSource(enrolled)) : [])) {
+  // a sample of the work session, a first enrolment's or a top-up's, is compared with the samples that wait beside it too
+  for (const s of onFile.concat(work ? await topUpWaiting(userId, waitingSource(enrolled)) : [])) {
     const share = repeatShare(runs, stepRuns(JSON.parse(s.windows)));
     if (share > REPEAT_LIMIT) {
       return {
@@ -586,13 +627,14 @@ async function enrolSample(userId, windows, opts) {
   }
 
   if (enrolled) {
-    // A top-up sample waits, the last one too: they reach the profile's samples only through confirmTopUp.
-    await db.run("INSERT INTO mouse_topup_samples (user_id, windows, window_count, source) VALUES (?, ?, ?, 'use')", userId, JSON.stringify(windows), windows.length);
-    const waiting = await topUpWaiting(userId, "use");
-    return { status: 202, body: { ok: true, trained: true, topUp: { added: Math.min(waiting.length, TOPUP_SAMPLES), needed: TOPUP_SAMPLES },
+    // A top-up's task waits, the last one too: they reach the profile's samples only through confirmTopUp, after the
+    // second passkey.
+    await db.run("INSERT INTO mouse_topup_samples (user_id, windows, window_count, source) VALUES (?, ?, ?, ?)", userId, JSON.stringify(windows), windows.length, TOPUP_SOURCE);
+    const topUp = topUpInfo(openUntil, (await topUpWaiting(userId, TOPUP_SOURCE)).length);
+    return { status: 200, body: { ok: true, trained: true, topUp,
       samplesOnFile: SAMPLES_REQUIRED, samplesRequired: SAMPLES_REQUIRED, sampleWindows: SAMPLE_WINDOWS, sessionWindows: windows.length,
-      message: waiting.length < TOPUP_SAMPLES ? `Saved extra sample ${waiting.length} of ${TOPUP_SAMPLES}.`
-        : `Saved extra sample ${TOPUP_SAMPLES} of ${TOPUP_SAMPLES}. They are added to your mouse model once your passkey confirms them.` } };
+      message: topUp.ready ? `Saved task ${TOPUP_SAMPLES} of ${TOPUP_SAMPLES}. Confirm with your passkey to add them to your mouse model.`
+        : `Saved task ${topUp.added} of ${TOPUP_SAMPLES}.` } };
   }
   if (work) {
     // A sample of the work session waits, the last one too: they reach the profile's samples only through confirmTopUp,
@@ -890,18 +932,14 @@ async function checkMouse(userId, windows, study = null, client = "sdk") {
     lowWindows: lows, verdict: isWarmup ? "warmup" : isSuspicious ? "suspicious" : "ok", promptRequired: false,
     details: { voteK: VOTE_K, voteN: VOTE_N, suspiciousStreak },
   }) : null;
-  // A top-up is open (openTopUp): the windows of a check the profile accepted are also collected toward its samples.
-  // A suspicious check gives none, and the lock that follows it drops what was collected (lib/lock.js).
+  // A top-up is open (openTopUp): the answer says how far it is, so a page that shows it stays current. Its samples are
+  // the work session's tasks (enrollMouse, since 2026-11-30): a check gives it nothing. From 27 Nov until then the
+  // windows of a check the profile accepted were collected toward its samples (collectUse).
   let topUp = null;
-  if (!isWarmup && !isSuspicious) {
-    try {
-      const until = await topUpOpenUntil(userId);
-      if (until) {
-        const use = await collectUse(userId, recent, TOPUP_SAMPLES, client);
-        topUp = { open: true, until, ...use, ready: use.added >= use.needed };
-      }
-    } catch (e) { console.warn(`[mouse] user ${userId}: top-up windows not collected (${e.message})`); }   // never blocks a verdict
-  }
+  try {
+    const until = await topUpOpenUntil(userId);
+    if (until) topUp = topUpInfo(until, await topUpCount(userId));
+  } catch (e) { console.warn(`[mouse] user ${userId}: top-up not read (${e.message})`); }   // never blocks a verdict
 
   return {
     status: 200,
@@ -944,11 +982,12 @@ async function mouseStatus(userId) {
   // The enrolment's phase (enrolPhase) and what a client shows of it: the pad's samples, then the second half (the work
   // session's samples, or the samples of ordinary use this service collects from the checks), then the passkey.
   const st = current ? null : await enrolPhase(userId);
-  // waiting: a trained profile's top-up (its samples of ordinary use), or the current half of a first enrolment
-  const waitingNow = current ? (await topUpWaiting(userId, "use")).length : st.waiting;
+  // waiting: a trained profile's top-up (its tasks of the work session), or the current half of a first enrolment
+  const waitingNow = current ? (await topUpWaiting(userId, TOPUP_SOURCE)).length : st.waiting;
   const secondAdded = current ? 0 : secondHalfAdded(st);   // all of them once they are on file (phase "training")
   const topUpUntil = current ? await topUpOpenUntil(userId) : null;
-  const collecting = (st && st.phase === "use") || (topUpUntil && waitingNow < TOPUP_SAMPLES);
+  // windows on their way to a sample: only a first enrolment collects from ordinary use (MOUSE_ENROL_FROM=use)
+  const collecting = !!st && st.phase === "use";
   const usePendingWindows = collecting ? (await db.get("SELECT COUNT(*) AS n FROM mouse_use_windows WHERE user_id = ? AND used = 0", userId)).n : 0;
   return {
     phase: current ? "enrolled" : pending || owed ? "training" : st.phase,
@@ -965,6 +1004,10 @@ async function mouseStatus(userId) {
     useMinutesPerSample: USE_MINUTES_PER_SAMPLE,
     topUpOpen: !!topUpUntil,
     topUpUntil: topUpUntil ? new Date(topUpUntil).toISOString() : null,
+    // A trained profile's top-up while it is open (topUpInfo: its `until` in ms since 1970), or null; and where any
+    // top-up's samples come from: the work session's tasks (since 2026-11-30).
+    topUp: topUpUntil ? topUpInfo(topUpUntil, waitingNow) : null,
+    topUpMode: TOPUP_SOURCE,
     enrolled: current,
     needsRetrain: !!row && !current,
     training: !!(pending || owed),
@@ -977,7 +1020,7 @@ async function mouseStatus(userId) {
     sampleWindows: SAMPLE_WINDOWS,
     samplesRequired: SAMPLES_REQUIRED,
     samplesOnFile: Math.min(SAMPLES_REQUIRED, Math.floor(totalWindows / SAMPLE_WINDOWS)),
-    // A top-up (enrollMouse): how many samples it takes, and how many of one in progress are waiting.
+    // A top-up (openTopUp, enrollMouse): how many samples it takes, and how many of one in progress are waiting.
     topUpSamples: TOPUP_SAMPLES,
     topUpAdded: current ? waitingNow : 0,
     // The live rule, so clients send enough windows per check and label the panel correctly.
@@ -1032,6 +1075,7 @@ module.exports = {
   ENROL_FROM,
   SECOND_HALF,
   TOPUP_OPEN_MS,
+  TOPUP_SOURCE,
   retrainMouse,
   checkMouse,
   mouseStatus,

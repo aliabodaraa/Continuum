@@ -20,7 +20,8 @@
 //      reached from the sign-in page; nor by another user; and steps taken over but not followed by movement within 30 s
 //      are let go before they could be checked
 //   6. a lock and an unlock in ANOTHER tab of the site: this tab's next page takes nothing over
-//   7. a top-up opened ("Add samples", with the passkey): the next page takes over no step from before it
+//   7. a top-up opened ("Add samples", with the passkey): its guided tasks on screen (since 2026-11-30), the next page
+//      takes over no step from this one
 //   8. the organisation's Arabic and dark colours: the next page's panel is Arabic and dark from its first frame; a
 //      panel the organisation hides is never shown on the next page
 //   9. gateway mode: the same user's next page goes on; another user's page does not
@@ -65,7 +66,7 @@ function api(p, body, page) {
     case "/api/text/check": return state.locked ? [423, LOCKED] : [200, { ok: true, checked: true, warmup: true, typingEvaluation: { windowCount: 3, modelAvailable: true }, modelConfidence: 0.9 }];
     case "/api/webauthn/auth/options": return [200, { challengeId: "c", challenge: "x" }];
     case "/api/webauthn/auth/complete": state.verifies++; state.locked = false; return [200, { ok: true, mouseUseSample: { offer: false } }];
-    case "/api/mouse/topup": state.topUpOpen = true; return [200, { ok: true, open: true, expiresInMs: 3600000, topUp: { added: 0, needed: 4, pendingWindows: 0, sampleWindows: 55 } }];
+    case "/api/mouse/topup": state.topUpOpen = true; return [200, { ok: true, open: true, expiresInMs: 3600000, topUp: { open: true, until: Date.now() + 3600000, added: 0, needed: 4, ready: false, mode: "work" } }];
     // ---- the gateway (an organisation's pages)
     case "/v1/sdk/onboarding": return [200, { passkey: true, keystroke: true, keystrokeTraining: false, mouse: true, mousePhase: "enrolled" }];
     case "/v1/sdk/lock/status": return [200, { locked: false }];
@@ -344,8 +345,8 @@ try {
   await ev(s, `(${SH}).querySelector('button[title="Add mouse samples"]').click(), true`);
   await waitFor(s, `!!(${SH}).querySelector('#madd')`, 6000);
   await ev(s, `(${SH}).querySelector('#madd').click(), true`);
-  const opened = await waitFor(s, `!!(${SH}).querySelector('#mgot')`, 6000);
-  await ev(s, `(${SH}).querySelector('#mgot').click(), true`);
+  // the top-up's guided tasks (the work session as a top-up) open on this page
+  const opened = await waitFor(s, `!!(${SH}).querySelector('#cwork[data-topup="mouse"]')`, 6000);
   T = await go(s, D + "/b.html");
   const bt0 = checksOn("demo.test/b.html").length;
   await move(s, 100, 30); await sleep(2000);

@@ -65,14 +65,12 @@ self.CG_AR = {
   "recording… keep browsing as usual": "جارٍ التسجيل… تابع التصفح كالمعتاد",
   "saved {when}": "حُفظت {when}",
   "not saved ({why}) {when}": "لم تُحفظ ({why}) {when}",
-  // the mouse samples of ordinary use (half of an enrolment, or a top-up)
+  // the mouse samples of ordinary use (half of a first enrolment under MOUSE_ENROL_FROM=use)
   "Confirm with passkey": "أكّد بمفتاح المرور",
   "Your mouse samples are ready: confirm with your passkey to finish": "عيّنات الفأرة جاهزة: أكّد بمفتاح المرور لإتمام التسجيل",
-  "Your extra mouse samples are ready: confirm with your passkey": "عيّنات الفأرة الإضافية جاهزة: أكّد بمفتاح المرور",
   "⏳ Your mouse model is being built (about a minute). Mouse protection starts by itself.": "⏳ يُبنى نموذج الفأرة (نحو دقيقة). تبدأ حماية الفأرة تلقائياً.",
   "samples ready: confirm with your passkey": "العيّنات جاهزة: أكّد بمفتاح المرور",
   "learning from your use: {a} of {n} samples": "يتعلّم من استخدامك: {a} من {n} عيّنات",
-  " · extra samples {a}/{n}": " · عيّنات إضافية {a}/{n}",
 
   // ---- the lock overlay (content.js) ----
   "Continuum Guard locked this page": "أقفل Continuum Guard هذه الصفحة",
@@ -88,6 +86,5 @@ self.CG_AR = {
   // ---- the request for the passkey once the mouse samples are ready (content.js) ----
   "Continuum Guard: your mouse samples are ready": "Continuum Guard: عيّنات الفأرة جاهزة",
   "Confirm with your passkey to finish setting up your mouse protection.": "أكّد بمفتاح المرور لإتمام إعداد حماية الفأرة.",
-  "Confirm with your passkey to add them to your mouse model.": "أكّد بمفتاح المرور لإضافتها إلى نموذج الفأرة.",
   "Later": "لاحقاً",
 };

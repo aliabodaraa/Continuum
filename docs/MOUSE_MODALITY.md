@@ -175,7 +175,8 @@ representation, its Table I; Experiment A found no richer representation measura
   (SQLite and PostgreSQL), `services/gateway/test/topUp.test.js`, `apps/demo/test/mouseGate.test.js`,
   `extension/scripts/e2e_headless_sdk_mouse_use.mjs`, `unit_worker_mouse_use.mjs`, `e2e_headless_ext_mouse_use.mjs`;
   `e2e_headless_sdk_mouse.mjs` keeps the SDK working against a server that takes eight pad samples. Since 2026-11-30
-  this collection serves a first enrolment only with `MOUSE_ENROL_FROM=use`; a trained profile's top-up always uses it.
+  this collection serves a first enrolment only with `MOUSE_ENROL_FROM=use`. A trained profile's top-up used it from
+  27 to 30 Nov and since then takes the work session's tasks (see "More samples for a trained profile" below).
 - The work session (2026-11-30). The owner, 29 Nov: watching a user's ordinary use cannot make him behave naturally;
   design tasks that bring his natural movement out. Measured that evening on his laptop: in the three minutes after his
   pad samples his movement was filling time, median step 13 px (his first sample of "ordinary use" 16.6 px), where his
@@ -206,8 +207,8 @@ representation, its Table I; Experiment A found no richer representation measura
   four, `work_full` once four wait, `pad_full` for a pad sample after the pad), checks it as a pad sample, and keeps it
   waiting in `mouse_topup_samples`, whose new column `source` (work or use) keeps the two halves apart at a switch or a
   rollback. Checks in phase `work` collect nothing. The passkey's confirmation moves the four in and queues the model,
-  and nothing else builds a first model: a first enrolment's pad samples, and top-up samples, are cut to their last 55
-  windows (one oversized pad sample used to build a model with no passkey). Enrolment samples, the confirmation, the
+  and nothing else builds a first model: a first enrolment's pad samples are cut to their last 55 windows (one oversized
+  pad sample used to build a model with no passkey), and a task, of a first enrolment or of a top-up, must be exactly 55. Enrolment samples, the confirmation, the
   collection from use, a lock, a reset and a top-up's opening run in one per-user transaction (`lib/userTx.js`, a
   PostgreSQL advisory lock), so nothing from around a lock or a reset is left waiting. The design was reviewed first
   as a working prototype with a live readout of what the model sees. The test's robot checks the mechanics only
@@ -290,20 +291,27 @@ representation, its Table I; Experiment A found no richer representation measura
 - More samples for a trained profile (2026-11-25, "Add samples" on the trained screen). The first enrolment stays in
   one session (the owner's decision), and what a one-sitting profile lacks can be added on another day: the passkey,
   then four samples, then the passkey again (2026-11-26), and the model is rebuilt from the newest eight samples,
-  half new and half earlier. Since 2026-11-27 the four are samples of ordinary use, as in the enrolment: the passkey
-  that buys the gateway's grant also opens the top-up at ca-service (`/v1/mouse/topup/open`), which for an hour
-  collects from the checks the profile accepted, while the profile goes on judging; a suspicious check gives nothing,
-  and the clients empty their buffers when it opens, so it holds movement made after that passkey only. (A client
-  that still makes its top-up samples on the pad, with the grant, is served as before.) The four wait in
-  `mouse_topup_samples` until the second passkey, and a sample is deleted once it has waited a little over an hour;
-  a top-up sample passes every check of an enrolment sample (window count, step spread, no repeated movement, also
-  against the samples of the same top-up), and a top-up that has its four takes no more. The second passkey is there
+  half new and half earlier. From 2026-11-27 to 11-30 the four were samples of ordinary use, collected from the checks
+  the profile accepted while the top-up was open. Since 2026-11-30 they are the work session's guided tasks (the
+  owner's decision: samples never come from real use; a first enrolment stays in one sitting; what had accepted him
+  before, measured 27 Nov, were samples from more than one sitting, so "+" on another day adds four guided tasks behind
+  the passkey). The passkey that buys the gateway's grant opens the top-up at ca-service (`/v1/mouse/topup/open`) for an
+  hour; while it is open the enrolment route takes a task of exactly 55 windows sent with `source: "work"`, checked as
+  a task of the enrolment's work session (window count, step spread, no repeated movement, also against the tasks of
+  the same top-up, with the same answers), and stores it in `mouse_topup_samples` with source `work` (200, with `topUp`:
+  open, until, added, needed 4, ready, mode `work`). The open top-up is the gate, with the grant or without; a pad
+  sample is never a top-up sample now, and without an open top-up a trained profile answers `already_enrolled`. A
+  top-up that has its four answers `topup_full`. The checks give a top-up nothing; their answers and the status carry
+  the same `topUp` while it is open (`topUpMode` says `work` at any time), so a page can show how far it is. The four
+  wait until the second passkey, which moves them in and rebuilds the model from the newest eight (the four samples
+  before them and the four tasks), and a sample is deleted once it has waited a little over an hour; a lock drops
+  what waits, and a new opening or a reset too. A top-up's samples of ordinary use left waiting by the version before
+  are not counted. There is no setting that brings the collection back for a top-up. The second passkey is there
   because the top-up stays open long after the first: for one day the fourth sample rebuilt the model by itself, so
-  whoever sat down in that time could finish the samples and the profile learned them. Without the gateway's grant
-  a trained profile still answers `already_enrolled`. Tests: `services/ca-service/test/topUp.test.js` and
-  `enrolUse.test.js`, `services/gateway/test/topUp.test.js`, `extension/scripts/e2e_headless_sdk_mouse_use.mjs`
-  (section E), `e2e_headless_sdk_mouse.mjs` (sections 6 to 9, the pad). Not measured: whether a top-up lowers the
-  requests of a user other than the owner.
+  whoever sat down in that time could finish the samples and the profile learned them. Tests:
+  `services/ca-service/test/topUp.test.js`, `enrolWork.test.js` and `enrolUse.test.js` (SQLite and PostgreSQL),
+  `services/gateway/test/topUp.test.js`. Not measured: whether a top-up lowers the requests of a user other than the
+  owner, nor a person's top-up tasks.
 - What the pad does not settle (2026-11-25): a profile built from one short sitting. The owner's eight samples of one
   sitting gave a threshold of 0.79 and turned down all his ordinary movement minutes later (two passkey requests in
   five checks); his sample from the old dot pad in that sitting was as slow as the task samples (median step 5.1 px

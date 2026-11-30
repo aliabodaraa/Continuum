@@ -101,11 +101,14 @@ function sendUseSample(windows) {
     .then(function () { try { api.storage.local.set({ cg_last_use_sample: lastUseSample }); } catch (e) {} });
 }
 
-// Half of a mouse enrolment, and a top-up, come from ordinary use (2026-11-27). A profile made in one sitting on the
-// enrolment pad turned its own user down, so the server takes the rest from the windows this extension's mouse checks
-// carry while there is no model to score them (ca-service lib/mouse.js collectUse), and says in each answer how far that
-// is. Nothing new is recorded for it: the pages go on sending their checks.
-//   state.mouseUse: { kind: "enrol" | "topup", added, needed, pending, per, ready, building, at }, kept in cg_progress
+// Half of a mouse enrolment comes from ordinary use under MOUSE_ENROL_FROM=use (2026-11-27; since 2026-11-29 the second
+// half is the SDK's work session by default). A profile made in one sitting on the enrolment pad turned its own user
+// down, so the server takes the rest from the windows this extension's mouse checks carry while there is no model to
+// score them (ca-service lib/mouse.js collectUse), and says in each answer how far that is. Nothing new is recorded for
+// it: the pages go on sending their checks. A trained profile's top-up was collected the same way from 27 to 30 Nov; its
+// samples are now the SDK's guided tasks behind the passkey (sdk/guard.js mouseTopUpWork), never this extension's
+// checks, so the top-up in a check's answer is not followed here.
+//   state.mouseUse: { kind: "enrol", added, needed, pending, per, ready, building, at }, kept in cg_progress
 //   (the MV3 rule). Once the samples are ready every page shows a small request for the passkey (content.js), which
 //   opens the gateway's enrolment page; "Later" silences it for ten minutes (useSnoozeUntil).
 var useSnoozeUntil = 0;
@@ -133,6 +136,24 @@ function setMouseUse(next) {
   refreshAllBadges();
   persistProgress(true);
 }
+// The end of this user's open mouse top-up as the server says it now (its mouse status: topUp { open, until }, the
+// same signed-in session as the checks), or 0: no top-up open, nobody signed in, the pause, the gateway away, a lock,
+// the mouse off, or any error or odd answer. 0 means a page's mark is not honoured and its checks go on (fail closed).
+// Nothing is kept: each page asks again when the mark appears and every half minute while it stays (content.js), so a
+// stale "open" never outlives the top-up, and a restarted worker (MV3) has nothing to lose. Asks at the same moment
+// share one request. A top-up is open an hour at most: an `until` later than that is not taken.
+var topUpAsk = null;
+function topUpUntilFromServer() {
+  if (!conn() || paused || offline || state.locked || state.disabled.mouse) return Promise.resolve(0);
+  if (topUpAsk) return topUpAsk;
+  topUpAsk = gw("/v1/sdk/mouse/status", null, "GET").then(function (r) {
+    var d = (r && r.status === 200 && r.d) || {}, tu = d.topUp, now = Date.now();
+    var until = d.enrolled === true && tu && typeof tu === "object" && tu.open === true ? Number(tu.until) || 0 : 0;
+    return until > now && until <= now + 61 * 60000 ? until : 0;
+  }).catch(function () { return 0; }).then(function (u) { topUpAsk = null; return u; });
+  return topUpAsk;
+}
+
 // Where the server says the mouse enrolment stands (the onboarding answer): the collection may have started, or
 // ended, on the gateway's page or in another browser.
 function followMousePhase(ob) {
@@ -428,11 +449,10 @@ function onVerdict(channel, r, sessionId) {
     state.mouseVerdict = { status: d.warmup ? "analyzing" : (d.isSuspicious ? "suspicious" : "genuine"),
       low: d.lowWindows, buffer: d.windowCount, bufferMax: d.bufferMax, lockAt: d.lockAt,
       mean: Math.round((d.meanScore || 0) * 100) };
-    // A model answers. A top-up that is open collects from these checks too (the answer says how far it is); an
-    // enrolment that was being collected is over.
+    // A model answers: an enrolment that was being collected is over. (A top-up open meanwhile is the SDK's tasks', not
+    // this extension's: nothing of it is shown here.)
     var wasEnrol = !!state.mouseUse && state.mouseUse.kind === "enrol";
-    if (d.topUp && d.topUp.open) setMouseUse(useFromAnswer(d.topUp, "topup", !!d.topUp.ready));
-    else if (state.mouseUse) setMouseUse(null);
+    if (state.mouseUse) setMouseUse(null);
     if (wasEnrol) refreshOnboarding();
   }
   dlog("[continuum-guard] " + channel + " verdict", JSON.stringify(channel === "keystroke" ? state.verdict : state.mouseVerdict));
@@ -618,8 +638,9 @@ api.storage.local.get(["cg_exclusions", "cg_progress", "cg_debug", "cg_study", "
     state.lockReason = p.lockReason || null;
     state.lockPasted = !!p.lockPasted;
     if (p.probation === true) probation = true;   // set by a step-up, ended only by a clean verdict
-    // the server keeps samples of ordinary use an hour at most: an older note of them says nothing any more
-    if (p.mouseUse && Date.now() - (p.mouseUse.at || 0) < 61 * 60000) state.mouseUse = p.mouseUse;
+    // the server keeps samples of ordinary use an hour at most: an older note of them says nothing any more. Only a first
+    // enrolment's: a top-up noted by a version from before 2026-11-30 is the SDK's tasks' now, not shown here.
+    if (p.mouseUse && p.mouseUse.kind === "enrol" && Date.now() - (p.mouseUse.at || 0) < 61 * 60000) state.mouseUse = p.mouseUse;
     if (Number(p.useSnoozeUntil) > Date.now()) useSnoozeUntil = Number(p.useSnoozeUntil);
     if (Date.now() - (p.at || 0) < 10 * 60 * 1000) { state.verdict = p.verdict || null; state.mouseVerdict = p.mouseVerdict || null; }
   }
@@ -1025,13 +1046,15 @@ function onMessage(msg, sender, reply) {
     case "cg:enrolled":
       if (fromGatewayPage(sender, "/connect.html") || fromGatewayPage(sender, "/study.html")) { state.notEnrolled = null; refreshOnboarding(); }
       return;
-    case "cg:topup-open":
-      // "Add samples" on the gateway's page, after its passkey: the server now collects the top-up from this
-      // extension's checks. What the pages hold was moved before that passkey, so they start again from nothing.
-      if (!fromGatewayPage(sender, "/connect.html") && !fromGatewayPage(sender, "/study.html")) return;
-      newBufferEpoch();
-      broadcastAll({ type: "cg:reset", bufferEpoch: bufferEpoch });
-      return;
+    // ("cg:topup-open", from 27 to 30 Nov: a mouse top-up collected this extension's checks, so its pages started again
+    // from nothing when one opened. Its samples are the SDK's guided tasks now: no message.)
+    case "cg:topup-pause":
+      // From a content script: a website's own SDK marks its page while it records a mouse top-up's tasks there
+      // (content.js sdkSamples). The mark is the page's word, which any script on it can write, so it counts only with
+      // the server's: the answer is the end of this user's open mouse top-up, or 0 (no pause).
+      if (!sender || !sender.tab) { reply({ until: 0 }); return true; }
+      topUpUntilFromServer().then(function (until) { reply({ until: until }); });
+      return true;
     case "cg:mouse-use-later":
       // "Later" on a page's request for the passkey: silent on every page for ten minutes; the popup and the icon still say it.
       if (!sender || !sender.tab) return;

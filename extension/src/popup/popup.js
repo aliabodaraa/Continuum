@@ -127,7 +127,7 @@ function refresh() {
         : "Chrome blocks extensions on this page. Open a normal website.");
     }
     else if (incomplete) { txt = T("Finish enrolment to start: {what}", { what: s.notEnrolled ? T("the server has no {ch} profile yet", { ch: T(s.notEnrolled) }) : T("passkey, typing and mouse") }); }
-    else if (confirmDue) { txt = mu.kind === "topup" ? T("Your extra mouse samples are ready: confirm with your passkey") : T("Your mouse samples are ready: confirm with your passkey to finish"); cls = "v-warn"; }
+    else if (confirmDue) { txt = T("Your mouse samples are ready: confirm with your passkey to finish"); cls = "v-warn"; }
     else if (mu && mu.building) { txt = T("⏳ Your mouse model is being built (about a minute). Mouse protection starts by itself."); }
     else if (ksBuilding) { txt = T("⏳ Your typing model is being built (about a minute). Typing protection starts by itself."); }
     // Every channel that is on has a model that cannot score right now: never "Protected" then either.
@@ -152,7 +152,7 @@ function refresh() {
       q("keys").textContent = off.keystroke ? T("off (organisation setting)") : s.offline ? T("not checked (server unreachable)") : un.keystroke ? T("not checked (model unavailable)") : ksBuilding ? T("building your model…") : keysText(s.verdict, bars.keystroke);
       q("mouse").textContent = off.mouse ? T("off (organisation setting)") : s.offline ? T("not checked (server unreachable)") : un.mouse ? T("not checked (model unavailable)")
         : mu && mu.kind === "enrol" ? (mu.building ? T("building your model…") : mu.ready ? T("samples ready: confirm with your passkey") : T("learning from your use: {a} of {n} samples", { a: mu.added, n: mu.needed }))
-        : mouseText(s.mouseVerdict, bars.mouse) + (mu && mu.kind === "topup" ? T(" · extra samples {a}/{n}", { a: mu.added, n: mu.needed }) : "");
+        : mouseText(s.mouseVerdict, bars.mouse);
     }
 
     // Learning from real use, stage 1: a sample being recorded after a passkey, or how the last one went.

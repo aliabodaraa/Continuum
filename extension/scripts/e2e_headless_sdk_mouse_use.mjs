@@ -14,8 +14,9 @@
 //   C. the onboarding (eager): the pad by itself, the last screen says the mouse model is still learning; opened again
 //      later, no window at all
 //   D. a lock in the middle: the card goes, and after the passkey the collection starts again from nothing
-//   E. "Add samples" on a trained profile: the passkey, then no pad: the samples come from use while the profile goes on
-//      judging, and the passkey again adds them
+//   E. "Add samples" on a trained profile (since 2026-11-30): the passkey, then the work session's guided tasks, never
+//      samples of ordinary use: no "Adding samples from your use" dialog, card or row, also while the checks' answers
+//      carry the open top-up, and nothing is collected from them (e2e_headless_sdk_work.mjs U follows the tasks)
 //   F. the reset from the "+ train" window brings the pad back
 //   G. Arabic: the card and the windows show no English
 //   H. for the extension's enrolment page: Continuum.mouseEnrolment() and confirmMouseSamples()
@@ -107,16 +108,19 @@ function api(p, method, body) {
     state.scored++;
     const out = { ok: true, checked: true, warmup: false, isSuspicious: false, suspiciousStreak: 0, strikesToLock: 1, requiresPasskeyChallenge: false,
       windowCount: 60, lowWindows: 3, bufferMax: 60, lockAt: 33, meanScore: 0.8 };
-    if (state.topUpOpen) { const use = collect(body.windows, "topUpAdded"); out.topUp = { open: true, ...use, ready: use.added >= 4 }; }
+    // a top-up open: its answers carry it, as ca-service's do; since 2026-11-30 its samples are the work session's tasks,
+    // so nothing is collected from the checks
+    if (state.topUpOpen) out.topUp = { open: true, until: state.topUpUntil, added: state.topUpAdded, needed: 4, ready: state.topUpAdded >= 4, mode: "work" };
     return out;
   }
-  // "Add samples": the passkey's step-up token opens the top-up at the server, which then collects from the checks
+  // "Add samples": the passkey's step-up token opens the top-up at the server for an hour (its samples: the guided tasks)
   if (p === "/v1/sdk/mouse/topup") {
     state.topUps.push(body.stepUpToken || null);
     if (body.stepUpToken !== "step-" + state.verifies) return { __status: 403, error: "passkey_required" };
     if (!state.enrolled) return { __status: 409, ok: false, error: "not_enrolled" };
-    dropCollected(); state.topUpOpen = true;
-    return { ok: true, topUpToken: "grant-" + state.verifies, expiresInMs: 3600000, maxSamples: 8, open: true, topUp: { added: 0, needed: 4, pendingWindows: 0, sampleWindows: 55 } };
+    dropCollected(); state.topUpOpen = true; state.topUpUntil = Date.now() + 3600000;
+    return { ok: true, topUpToken: "grant-" + state.verifies, expiresInMs: 3600000, maxSamples: 8, open: true,
+      topUp: { open: true, until: state.topUpUntil, added: 0, needed: 4, ready: false, mode: "work" } };
   }
   // the end: only with the step-up token of a passkey verified after the samples
   if (p === "/v1/sdk/mouse/topup/confirm") {
@@ -344,7 +348,7 @@ try {
   const againD = await moveUntil(() => state.useAdded >= 1);
   ok("…and goes on from fresh movement", againD, `${state.useAdded} samples`);
 
-  // ---- E. "Add samples" on a trained profile
+  // ---- E. "Add samples" on a trained profile: the guided tasks, nothing of ordinary use (2026-11-30)
   await load({ pad: 8, enrolled: true });
   for (let i = 0; i < 4 && state.scored === 0; i++) {
     if ((await ev(s, `(${MSW}).getAttribute('aria-checked')`)) !== "true") await ev(s, `(${MSW}).click(), true`);
@@ -353,33 +357,27 @@ try {
   }
   await clickIn(s, ADD);
   await waitFor(s, `(${WIZ}) && (${WIZ}).title === 'Your mouse movement is trained'`, 8000);
-  ok("E. a trained profile offers samples of normal use", /add 4 samples of your normal use/.test(await wizText()), (await wizText()).slice(0, 160));
+  const trainedE = await wizText();
+  ok("E. a trained profile offers samples from short everyday tasks, not from normal use", /one from each of 4 short everyday tasks/.test(trainedE) && !/normal use/.test(trainedE), trainedE.slice(0, 200));
   await clickIn(s, "#madd");
-  const openE = await waitFor(s, `(${WIZ}) && (${WIZ}).title === 'Adding samples from your use'`, 8000);
-  ok("…\"Add samples\" asks for the passkey, opens the top-up at the server, and shows no pad", openE && state.verifies === 1 && state.topUps[0] === "step-1" && state.topUpOpen && !((await wiz(s)) || {}).pad,
-    `${JSON.stringify(await wiz(s))}; opened with ${JSON.stringify(state.topUps)}`);
-  await shot(s, "en-topup-from-use");
-  await clickIn(s, "#mgot");
-  await sleep(400);
-  const cardE = await card();
-  ok("…the card counts the extra samples", !!cardE && cardE.title === "Adding samples from your use" && /sample 1 of 4/.test(cardE.text), JSON.stringify(cardE));
+  const openE = await waitFor(s, `!!(${SH}).querySelector('#cwork[data-topup="mouse"]')`, 8000);
+  const allText = () => ev(s, `(() => { const r = ${SH}; return r ? [...r.querySelectorAll('.ov, #cgmuse')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.textContent).join(' | ') : ''; })()`);
+  ok("…\"Add samples\" asks for the passkey, opens the top-up, and the guided tasks come: no pad, no dialog or card of samples from your use",
+    openE && state.verifies === 1 && state.topUps[0] === "step-1" && state.topUpOpen && !(await ev(s, `!!(${SH}).querySelector('#cpad')`)) && !/from your use|normal mouse movement/.test(await allText()) && (await card()) === null,
+    `opened with ${JSON.stringify(state.topUps)}; ${(await allText()).slice(0, 160)}`);
+  await cardShot("en-topup-tasks");
+  await clickIn(s, "#cwork .wk-later");
+  await sleep(500);
   const scoredE = state.scored;
-  const allE = await moveUntil(() => state.topUpAdded >= 4, 800, 30);
+  const judgedE = await moveUntil(() => state.scored > scoredE + 1);
   await sleep(1800);
-  const cardE4 = await card();
-  ok("…they come from the checks, which the profile goes on judging", allE && state.scored > scoredE && /low · locks at 33/.test(await mouseRow()) && state.enrolls.length === 0,
-    `${state.scored - scoredE} scored checks, ${state.enrolls.length} pad samples; row: ${await mouseRow()}`);
-  ok("…with four the card asks for the passkey again, and the model is as it was", !!cardE4 && cardE4.title === "Your samples are ready" && /since you pressed “Add samples”/.test(cardE4.text) && state.confirms.length === 0 && state.committed === 0,
-    JSON.stringify(cardE4));
+  ok("…closed midway: the checks go on and are scored, their answers carrying the open top-up, and no card or row of samples shows; nothing is collected from them",
+    judgedE && state.topUpOpen && (await card()) === null && /low · locks at 33/.test(await mouseRow()) && !(await wiz(s)) && state.topUpAdded === 0 && state.distinct === 0 && state.enrolls.length === 0,
+    `${state.scored - scoredE} scored; row: ${await mouseRow()}; card ${JSON.stringify(await card())}`);
   await clickIn(s, ADD);
-  await waitFor(s, `!!(${WIZ})`, 5000);
-  ok("…\"+ train\" meanwhile shows the same, no pad", ((await wiz(s)) || {}).title === "Your samples are ready" && !((await wiz(s)) || {}).pad && (await shownIn("#mconf")), JSON.stringify(await wiz(s)));
-  await clickIn(s, "#mdone");
-  await clickIn(s, "#cgmuse .go");
-  const updating = await waitFor(s, `(${CARD}) && (${CARD}).title === 'Updating your mouse model…'`, 6000);
-  const doneE = await waitFor(s, `!(${CARD})`, 20000);
-  ok("…the second passkey adds them and the model is rebuilt", updating && doneE && state.verifies === 2 && state.confirms[0] === "step-2" && state.committed === 4 && !state.topUpOpen,
-    `confirmed with ${JSON.stringify(state.confirms)}, ${state.committed} added`);
+  const againE = await waitFor(s, `!!(${SH}).querySelector('#cwork[data-topup="mouse"]')`, 8000);
+  ok("…and \"+\" again within the hour opens the tasks again, with no passkey", againE && state.verifies === 1 && (await card()) === null, `${state.verifies} passkeys`);
+  await ev(s, `(() => { const ov = ${OPEN}; const x = ov && ov.querySelector('.wizx'); if (x) x.click(); return !!x; })()`);
 
   // ---- F. the reset from the "+ train" window
   await load({ pad: 4, useAdded: 1, distinct: 55 });

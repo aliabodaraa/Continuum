@@ -1,17 +1,20 @@
-// The worker and the mouse samples of ordinary use (2026-11-27). Half of a mouse enrolment, and a top-up, are collected
-// by the server from this extension's mouse checks; each answer says how far that is. background.js runs in a plain
-// script context with a stand-in for the chrome API and a simulated gateway (no network, no browser):
+// The worker and the mouse samples of ordinary use (2026-11-27). Half of a first mouse enrolment is collected by the
+// server from this extension's mouse checks under MOUSE_ENROL_FROM=use; each answer says how far that is. A trained
+// profile's top-up was collected so from 27 to 30 Nov; since then its samples are the SDK's guided tasks behind the
+// passkey, and the worker shows nothing of it. background.js runs in a plain script context with a stand-in for the
+// chrome API and a simulated gateway (no network, no browser):
 //   1. a check answered "learning": that is the enrolment going on, not a missing profile; the pages hear of a new
 //      sample, not of every check; the popup's status has it; a restarted worker still knows
 //   2. the samples are ready: the pages are asked to request the passkey; "Later" silences them for ten minutes, on
 //      every page and across a restart, while the popup still says so; the request's button opens the enrolment page
 //   3. a lock: the count starts again from nothing (the server drops what was collected) and no page asks meanwhile
 //   4. confirmed: "training" is the model being built; the first scored answer ends it and the onboarding is read again
-//   5. a top-up: scored answers that carry it show its progress, and it ends when they stop carrying it
+//   5. a top-up open on the server (the SDK's tasks, 2026-11-30): scored answers that carry it show nothing of it, the
+//      pages are never asked for the passkey, and a top-up noted by an older version is dropped at a restart
 //   6. the onboarding answer: "use" starts the state without a check, "pad" ends it (a reset elsewhere)
 //   7. a sign-in that ends with the mouse still learning opens no enrolment page; with the pad missing, or the samples
 //      waiting for the passkey, it does
-//   8. "Add samples" on the gateway's page: the pages start again from empty buffers; a website's page cannot ask that
+//   8. "Add samples" on the gateway's page no longer touches the pages' buffers (cg:topup-open is gone), from any page
 //   9. a plain "no model" answer (the pad is still to be done) is a missing profile, as before
 //  10. a console change: an answer made with another version of the organisation's settings makes the worker read them
 //      again at once, and the pages get what changed (language, colours, a channel turned off)
@@ -196,19 +199,28 @@ const uses = (w) => w.sent.filter((m) => m.type === "cg:mouse-use");
     && v.calls.filter((c) => c.path === "/v1/sdk/onboarding").length > before && uses(v).pop().mouseUse === null, JSON.stringify(st.mouseVerdict));
   ok("…and the account is noted as enrolled", v.store.cg_account.onboarding.mouse === true && v.store.cg_account.onboarding.mousePhase === "enrolled", JSON.stringify(v.store.cg_account.onboarding));
 }
-// ---- 5. a top-up
+// ---- 5. a top-up open on the server: the SDK's guided tasks (2026-11-30), nothing the worker shows
 {
   const ENROLLED = { passkey: true, keystroke: true, mouse: true, mousePhase: "enrolled" };
-  let answer = scored({ open: true, added: 1, needed: 4, pendingWindows: 10, sampleWindows: 55, ready: false });
+  const until = Date.now() + 3600000;
+  let answer = scored({ open: true, until, added: 1, needed: 4, ready: false, mode: "work" });
   const w = await start(fresh(ENROLLED), { "/v1/sdk/session": SESSION_OK, "/v1/sdk/mouse/check": () => answer, "/v1/sdk/onboarding": ENROLLED, "/v1/sdk/keystroke/config": {} });
+  w.sent.length = 0;
   await check(w);
   let st = status(w);
-  ok("5. a top-up: a scored answer that carries it shows its progress beside the verdict", !!st.mouseVerdict && st.mouseVerdict.status === "genuine" && !!st.mouseUse && st.mouseUse.kind === "topup"
-    && st.mouseUse.added === 1 && st.mouseUse.ask === false && /it's you/.test(w.W("barState('mouse', 1).text")), JSON.stringify(st.mouseUse));
-  answer = scored({ open: true, added: 4, needed: 4, pendingWindows: 0, sampleWindows: 55, ready: true }); await check(w);
-  ok("…ready: the pages ask for the passkey, as a top-up", status(w).mouseUse.ask === true && uses(w).pop().mouseUse.kind === "topup", JSON.stringify(uses(w).pop()));
-  answer = scored(); await check(w);
-  ok("…and it ends when the answers stop carrying it (confirmed, or an hour passed)", status(w).mouseUse === null && uses(w).pop().mouseUse === null);
+  ok("5. a top-up open on the server (the SDK's tasks): a scored answer that carries it shows the verdict and nothing of the top-up", !!st.mouseVerdict && st.mouseVerdict.status === "genuine"
+    && st.mouseUse === null && uses(w).length === 0 && /it's you/.test(w.W("barState('mouse', 1).text")), `${JSON.stringify(st.mouseUse)}; bar ${w.W("barState('mouse', 1).text")}`);
+  answer = scored({ open: true, until, added: 4, needed: 4, ready: true, mode: "work" }); await check(w);
+  st = status(w);
+  ok("…its four ready: no page is asked for the passkey, the icon has no mark (they are confirmed in the tasks' own window)", st.mouseUse === null && uses(w).length === 0
+    && !w.W("JSON.stringify(mouseUseInfo())").includes("topup"), JSON.stringify(st.mouseUse));
+  // a top-up noted by a version from before 2026-11-30, kept in cg_progress: dropped at the restart
+  const stored = { ...w.store, cg_progress: { ...(w.store.cg_progress || {}), user: USER, mouseUse: { kind: "topup", added: 4, needed: 4, pending: 0, per: 55, ready: true, building: false, at: Date.now() } } };
+  const v = await start(stored, { "/v1/sdk/session": SESSION_OK, "/v1/sdk/onboarding": ENROLLED, "/v1/sdk/keystroke/config": {} });
+  ok("…and a top-up an older version noted is dropped when the worker starts again", status(v).mouseUse === null, JSON.stringify(status(v).mouseUse));
+  const kept = { ...w.store, cg_progress: { ...(w.store.cg_progress || {}), user: USER, mouseUse: { kind: "enrol", added: 2, needed: 4, pending: 0, per: 55, ready: false, building: false, at: Date.now() } } };
+  const k = await start(kept, { "/v1/sdk/session": SESSION_OK, "/v1/sdk/onboarding": LEARNING, "/v1/sdk/keystroke/config": {} });
+  ok("…while a first enrolment's is kept, as before", !!status(k).mouseUse && status(k).mouseUse.kind === "enrol" && status(k).mouseUse.added === 2, JSON.stringify(status(k).mouseUse));
 }
 // ---- 6. the onboarding answer
 {
@@ -248,7 +260,7 @@ const uses = (w) => w.sent.filter((m) => m.type === "cg:mouse-use");
   ok("…with the pad missing, or the samples waiting for the passkey, it does (a server from before the phases: as before)", pad === 1 && confirm === 1 && old === 1 && done === 0,
     `pad ${pad}, confirm ${confirm}, no phase ${old}, enrolled ${done}`);
 }
-// ---- 8. "Add samples" on the gateway's page
+// ---- 8. "Add samples" on the gateway's page: the top-up's samples are the SDK's tasks, so the pages keep their buffers
 {
   const ENROLLED = { passkey: true, keystroke: true, mouse: true, mousePhase: "enrolled" };
   const w = await start(fresh(ENROLLED), { "/v1/sdk/session": SESSION_OK });
@@ -257,8 +269,7 @@ const uses = (w) => w.sent.filter((m) => m.type === "cg:mouse-use");
   await w.message({ type: "cg:topup-open" });   // from a website's page
   ok("8. a website's page cannot make the pages drop their buffers", w.W("bufferEpoch") === epoch && !types(w).includes("cg:reset"));
   await w.message({ type: "cg:topup-open" }, { url: GW + "/connect.html?mode=enrol", tab: { id: 7 } });
-  const reset = w.sent.find((m) => m.type === "cg:reset");
-  ok("…\"Add samples\" on the gateway's page: a new buffer epoch, the pages start again from nothing", w.W("bufferEpoch") !== epoch && !!reset && reset.bufferEpoch === w.W("bufferEpoch"), types(w).join(", "));
+  ok("…nor the gateway's page any more: the message is gone with the top-up from ordinary use", w.W("bufferEpoch") === epoch && !types(w).includes("cg:reset"), types(w).join(", "));
 }
 // ---- 9. a plain "no model" answer
 {
@@ -303,6 +314,57 @@ const uses = (w) => w.sent.filter((m) => m.type === "cg:mouse-use");
   const conf3 = w.sent.filter((m) => m.type === "cg:config").pop();
   ok("…typing turned off in the console: the pages stop collecting it at once", !!w.W("state.disabled.keystroke") && !!conf3 && !!conf3.capture,
     `disabled ${JSON.stringify(w.W("JSON.stringify(state.disabled)"))}`);
+}
+// ---- 11. a page's mark of a top-up's tasks (cg:topup-pause, review of 2026-12-01): the server's word, or no pause
+{
+  const ENROLLED = { passkey: true, keystroke: true, mouse: true, mousePhase: "enrolled" };
+  const status = (topUp, over = {}) => ({ enrolled: true, training: false, phase: "enrolled", topUp, topUpMode: "work", ...over });
+  let answer = status(null), asks = 0;
+  const w = await start(fresh(ENROLLED), { "/v1/sdk/session": SESSION_OK, "/v1/sdk/onboarding": ENROLLED, "/v1/sdk/keystroke/config": {},
+    "/v1/sdk/mouse/status": () => { asks++; if (answer === "throw") throw new Error("network down"); return answer; } });
+  const ask = async (sender) => (await w.message({ type: "cg:topup-pause" }, sender)).got;
+  const until = Date.now() + 20 * 60000;
+  answer = status({ open: true, until, added: 1, needed: 4, ready: false, mode: "work", sampleWindows: 55 });
+  const g1 = await ask();
+  ok("11. a page asks about its mark: with this user's top-up open, the answer is the top-up's end, from the server's mouse status", !!g1 && g1.until === until && asks === 1,
+    `${JSON.stringify(g1)}; ${asks} status asks`);
+  ok("…and nothing of it is kept (each page asks again; a restarted worker has nothing stale)", !JSON.stringify(w.store).includes(String(until)), Object.keys(w.store).join(","));
+  answer = status(null);
+  const g2 = await ask();
+  ok("…no top-up open: 0, no pause", !!g2 && g2.until === 0 && asks === 2, JSON.stringify(g2));
+  answer = { status: 500, body: { error: "internal" } };
+  const g3 = await ask();
+  answer = "throw";
+  const g4 = await ask();
+  ok("…the status failing (an error answer, or no answer at all): 0, no pause (fail closed)", !!g3 && g3.until === 0 && !!g4 && g4.until === 0, `${JSON.stringify(g3)} / ${JSON.stringify(g4)}`);
+  // no answer at all put the worker offline (gfetch): while it is, nothing is asked and nothing pauses
+  answer = status({ open: true, until, added: 1, needed: 4, ready: false, mode: "work" });
+  const nOff = asks, gOff = await ask();
+  ok("…the gateway away (offline): 0, without asking", !!w.W("offline") && !!gOff && gOff.until === 0 && asks === nOff, `${JSON.stringify(gOff)}; ${asks - nOff} asks`);
+  w.W("offline = null");
+  answer = status({ open: true, until: Date.now() - 1000, added: 4, needed: 4, ready: true, mode: "work" });
+  const g5 = await ask();
+  answer = status({ open: true, until: Date.now() + 3 * 3600000, added: 0, needed: 4, ready: false, mode: "work" });
+  const g6 = await ask();
+  answer = status({ open: "yes", until }, {});
+  const g7 = await ask();
+  answer = status({ open: true, until }, { enrolled: false });
+  const g8 = await ask();
+  ok("…an end already past, one beyond a top-up's hour, an odd `open`, or no trained profile: 0", [g5, g6, g7, g8].every((g) => !!g && g.until === 0),
+    JSON.stringify([g5, g6, g7, g8]));
+  answer = status({ open: true, until, added: 1, needed: 4, ready: false, mode: "work" });
+  const n0 = asks;
+  const g9 = await ask({ url: "chrome-extension://ext/src/popup/popup.html" });   // not a website's page
+  ok("…asked from no tab (not a website's page): 0, and the server is not asked", !!g9 && g9.until === 0 && asks === n0, `${JSON.stringify(g9)}; ${asks - n0} asks`);
+  w.W("state.locked = true");
+  const g10 = await ask();
+  w.W("state.locked = false; paused = true");
+  const g11 = await ask();
+  w.W("paused = false");
+  ok("…locked, or recording paused: 0, without asking the server", !!g10 && g10.until === 0 && !!g11 && g11.until === 0 && asks === n0, `${JSON.stringify([g10, g11])}; ${asks - n0} asks`);
+  const n1 = asks;
+  const both = await Promise.all([w.message({ type: "cg:topup-pause" }), w.message({ type: "cg:topup-pause" })]);
+  ok("…two pages asking at the same moment share one request", both.every((b) => b.got && b.got.until === until) && asks === n1 + 1, `${asks - n1} asks; ${JSON.stringify(both.map((b) => b.got))}`);
 }
 console.log(bad ? `\n${bad} check(s) FAILED` : "\nall checks passed");
 process.exit(bad ? 1 : 0);

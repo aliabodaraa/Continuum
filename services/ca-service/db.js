@@ -63,11 +63,12 @@ const TABLES = [
   // passkey. They wait here, where no query that builds a profile looks, until the last one of the top-up arrives; an
   // unfinished top-up is deleted from here and never reaches a model. The second half of a first enrolment waits here
   // too (since 2026-11-27; the work session's samples since 2026-11-29) until the passkey confirms it. `source`
-  // (2026-11-30): "work" for a sample of the work session, "use" for the others (cut from ordinary use, or a trained
-  // profile's top-up), so the two halves never mix when MOUSE_ENROL_FROM changes; rows from before it read "use".
+  // (2026-11-30): "work" for a sample of the work session (a first enrolment's, and since 2026-11-30 a trained profile's
+  // top-up), "use" for the others (cut from ordinary use; a top-up's until 2026-11-30), so the two halves never mix when
+  // MOUSE_ENROL_FROM changes, and a top-up counts only its tasks; rows from before the column read "use".
   ["mouse_topup_samples", `id ID, user_id USERID NOT NULL, windows TEXT NOT NULL, window_count INT NOT NULL, created_at NOWTEXT, source TEXT DEFAULT 'use'`],
   // The distinct windows of a user's checks while samples of ordinary use are being collected (lib/mouse.js collectUse,
-  // 2026-11-27: half of an enrolment, and a top-up). `hash` keeps a window from being taken twice, and `used` marks the
+  // 2026-11-27: half of an enrolment, and until 2026-11-30 a top-up). `hash` keeps a window from being taken twice, and `used` marks the
   // ones a sample was cut from. Deleted when the samples are confirmed, at a lock, at a reset and after the sitting.
   ["mouse_use_windows", `id ID, user_id USERID NOT NULL, hash TEXT NOT NULL, win TEXT NOT NULL, used INT NOT NULL DEFAULT 0, created_at NOWTEXT`],
   // LEARNING FROM REAL USE, stage 1 (lib/mouseUse.js, the owner's plan of 2026-10-23): samples of ordinary mouse use

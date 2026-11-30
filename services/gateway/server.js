@@ -1335,11 +1335,12 @@ async function mayRegisterPasskey(req, res) {
 // The samples it stores wait outside the profile. They reach it at the end of the top-up (confirmTopUp, 2026-11-26),
 // which needs a step-up token of its own: a passkey verified after the samples were made. For one day the grant alone
 // let whoever sat down within its quarter of an hour finish the samples, and the profile learned them.
-// The mouse since 2026-11-27: a top-up's samples are the user's ordinary use, which no page records as a sample.
-// ca-service collects them from the user's checks while his top-up is open (lib/mouse.js openTopUp), so the passkey
-// that buys the grant also opens it there, for an hour. The grant lives as long, for a client that still makes its
-// samples on the pad. ca-service refuses to open one for a user with no trained profile or a locked account, and then
-// no grant is given either.
+// The mouse: the passkey that buys the grant also opens the top-up at ca-service (lib/mouse.js openTopUp), for an hour,
+// and the grant lives as long. Since 2026-11-30 a mouse top-up's samples are the work session's guided tasks, sent to
+// the enrolment route with `source: "work"` like a first enrolment's (from 27 Nov until then ca-service collected them
+// from the user's ordinary use). ca-service takes them while the top-up is open, with the grant or without, and takes no
+// pad sample for a trained profile. It refuses to open one for a user with no trained profile or a locked account, and
+// then no grant is given either.
 const TOPUP_TTL_MS = 15 * 60000, MOUSE_TOPUP_TTL_MS = 60 * 60000, TOPUP_MAX_SAMPLES = 8;
 async function startTopUp(req, res, channel) {
   if (!(await takeStepUp(req))) return passkeyRequired(res, "Adding samples to a trained profile");
@@ -1384,8 +1385,9 @@ async function enrol(req, res, channel) {
 }
 // The end of a top-up: ca-service adds the waiting samples to the profile and rebuilds the model. Nothing of the
 // caller's body goes on, and the grant is not asked for: it is no proof of who is there now.
-// The end of a first mouse enrolment comes here too (2026-11-27): its samples of ordinary use wait at ca-service, and
-// the passkey is the user's word that the movement was his; ca-service then builds the first model.
+// The end of a first mouse enrolment comes here too (2026-11-27): its second half's samples (the work session's tasks
+// since 2026-11-29) wait at ca-service, and the passkey is the user's word that the movement was his; ca-service then
+// builds the first model.
 async function confirmTopUp(req, res, channel) {
   if (!(await takeStepUp(req))) return passkeyRequired(res, "Adding the samples that wait to a profile");
   relay(res, await fwd(`${CA_URL}/v1/${channel}/topup/confirm`, "POST", { userId: req.uid }, caAssert(req)));
