@@ -36,7 +36,9 @@ module.exports = {
   keystrokeMetrics: (userId) => request("GET", "/keystroke/metrics", userId),
 
   // mouse
-  mouseEnroll: (userId, windows, topUpToken) => request("POST", "/mouse/enroll", userId, topUpToken ? { windows, topUpToken } : { windows }),
+  // source "work": a sample of the work session, the second half of a first enrolment (2026-11-29); none: a pad sample
+  mouseEnroll: (userId, windows, topUpToken, source) => request("POST", "/mouse/enroll", userId,
+    { windows, ...(topUpToken ? { topUpToken } : {}), ...(source ? { source } : {}) }),
   mouseTopUp: (userId, stepUpToken) => request("POST", "/mouse/topup", userId, { stepUpToken }),
   mouseTopUpConfirm: (userId, stepUpToken) => request("POST", "/mouse/topup/confirm", userId, { stepUpToken }),
   mouseCheck: (userId, windows) => request("POST", "/mouse/check", userId, { windows }),

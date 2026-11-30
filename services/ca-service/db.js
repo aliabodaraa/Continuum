@@ -61,8 +61,11 @@ const TABLES = [
     low_windows INT, vote_k INT, vote_n INT, warmup INT, suspicious INT, scores TEXT`],
   // The samples of a top-up in progress (lib/mouse.js, 2026-11-25): more samples for a trained profile, added after the
   // passkey. They wait here, where no query that builds a profile looks, until the last one of the top-up arrives; an
-  // unfinished top-up is deleted from here and never reaches a model.
-  ["mouse_topup_samples", `id ID, user_id USERID NOT NULL, windows TEXT NOT NULL, window_count INT NOT NULL, created_at NOWTEXT`],
+  // unfinished top-up is deleted from here and never reaches a model. The second half of a first enrolment waits here
+  // too (since 2026-11-27; the work session's samples since 2026-11-29) until the passkey confirms it. `source`
+  // (2026-11-30): "work" for a sample of the work session, "use" for the others (cut from ordinary use, or a trained
+  // profile's top-up), so the two halves never mix when MOUSE_ENROL_FROM changes; rows from before it read "use".
+  ["mouse_topup_samples", `id ID, user_id USERID NOT NULL, windows TEXT NOT NULL, window_count INT NOT NULL, created_at NOWTEXT, source TEXT DEFAULT 'use'`],
   // The distinct windows of a user's checks while samples of ordinary use are being collected (lib/mouse.js collectUse,
   // 2026-11-27: half of an enrolment, and a top-up). `hash` keeps a window from being taken twice, and `used` marks the
   // ones a sample was cut from. Deleted when the samples are confirmed, at a lock, at a reset and after the sitting.
@@ -140,6 +143,7 @@ const ADDED_COLUMNS = [
   ["mouse_profiles", "decision_version", "TEXT"],
   ["study_decisions", "details", "TEXT"], ["study_decisions", "client", "TEXT"],
   ["training_jobs", "locked_by", "TEXT"], ["training_jobs", "lease_until", "TEXT"],
+  ["mouse_topup_samples", "source", "TEXT DEFAULT 'use'"],
 ];
 const SQL_TYPES = {
   sqlite: { ID: "INTEGER PRIMARY KEY AUTOINCREMENT", USERID: "INTEGER", BIGINTEGER: "INTEGER", INT: "INTEGER", REAL: "REAL", NOWTEXT: "DATETIME DEFAULT CURRENT_TIMESTAMP" },

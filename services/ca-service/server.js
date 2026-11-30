@@ -62,10 +62,11 @@ function riskLevel(isWarmup, isSuspicious) {
 // A locked account adds nothing to its profile until the passkey is verified (2026-11-10): no enrolment, no sample, no
 // real-use sample. Otherwise the person the lock is about could enrol their own typing or mouse into a channel the owner
 // had not enrolled yet, and be accepted on it afterwards while the owner was refused.
+// A lock that comes while a mouse sample is on its way is caught again inside lib/mouse.js, with the same answer
+// (lib/lock.js LOCKED_REFUSAL, 2026-11-30).
 async function refuseIfLocked(res, userId) {
   if (!(await lock.isLocked(userId))) return false;
-  res.status(423).json({ ok: false, locked: true, error: "account_locked", requiresPasskeyChallenge: true,
-    message: "This account is locked until the passkey is verified." });
+  res.status(423).json({ ...lock.LOCKED_REFUSAL });
   return true;
 }
 async function lockedAnswer(res, userId, modality) {
@@ -410,7 +411,8 @@ app.get("/v1/users/:userId/onboarding", requireIdentity, aw(async (req, res) => 
   const status = await ks.getUserTypingStatus(uid(req), db);
   // keystrokeTraining: the model is being built; clients treat typing enrolment as done meanwhile.
   // mousePhase: where the mouse enrolment stands (lib/mouse.js enrolPhase), so a client asks for the pad only while
-  // its samples are missing, and for the passkey once the samples of ordinary use are there.
+  // its samples are missing, for the work session's tasks after them ("work", 2026-11-29), and for the passkey once
+  // the second half's samples are there. mouseUse: the second half's count, whichever it is.
   const ms = await mouse.mouseStatus(uid(req));
   res.json({ trained: !!status.trained, keystrokeTraining: (await keystrokeTraining(uid(req), status)).training, mouseEnrolled: ms.enrolled, mousePhase: ms.phase,
     mouseUse: { added: ms.useAdded, needed: ms.useNeeded } });
@@ -975,8 +977,13 @@ app.post("/v1/mouse/enroll", requireIdentity, channelOn("mouse"), async (req, re
   try {
     if (await refuseIfLocked(res, uid(req))) return;
     await studyLog.register(uid(req), studyLog.parseContext(req.body.study));   // so its training is logged
-    // topUp: the gateway's word that this request carries its grant from a passkey verified moments before (lib/mouse.js)
-    const r = await mouse.enrollMouse(uid(req), req.body.windows, { topUp: req.body.topUp === true }); res.status(r.status).json(r.body);
+    // topUp: the gateway's word that this request carries its grant from a passkey verified moments before (lib/mouse.js).
+    // source: the client's word for a sample of the work session ("work"), the second half of a first enrolment
+    // (2026-11-29). Such a sample is taken only in the work session's phase and only as one task of exactly 55 windows,
+    // and it waits for the passkey instead of joining the profile's samples (lib/mouse.js enrollMouse). The gateway
+    // passes the word on as the page wrote it.
+    const r = await mouse.enrollMouse(uid(req), req.body.windows, { topUp: req.body.topUp === true, source: req.body.source });
+    res.status(r.status).json(r.body);
   }
   catch (err) { return sendError(res, "mouse-enroll", err); }
 });

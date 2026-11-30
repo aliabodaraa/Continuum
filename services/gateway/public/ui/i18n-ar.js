@@ -430,4 +430,12 @@ window.CUI_AR = {
   "The scoring service did not answer, so its settings are not shown.": "لم تجب خدمة التقييم، فلا تُعرض إعداداتها.",
   "Environment": "البيئة",
   "Everything this server was started with. Secrets show only whether they are set. Where a setting above exists, it overrides the value here.": "كل ما بدأ به هذا الخادم. تظهر الأسرار فقط إن كانت محددة أم لا. وحيث يوجد إعداد أعلاه، فإنه يتقدّم على القيمة هنا.",
+
+  // ---- connect.html, the extension's enrolment page: the mouse's work session (2026-11-29). The page does not load
+  // this dictionary yet (it is English); its words are here for when it does.
+  "Move and click as asked, then four short everyday tasks: a shop, an inbox, an article and settings.": "حرّك الفأرة وانقر كما يُطلب منك، ثم أربع مهام يومية قصيرة: متجر، وبريد، ومقال، وإعدادات.",
+  "Your mouse enrolment goes on": "يتواصل تسجيل الفأرة",
+  "Four short everyday tasks finish your mouse enrolment. They open now.": "أربع مهام يومية قصيرة تُكمل تسجيل الفأرة. تُفتح الآن.",
+  "Your mouse model is being built": "يُبنى نموذج الفأرة الآن",
+  "Usually under a minute. This page says when it is done.": "عادةً أقل من دقيقة. تخبرك هذه الصفحة حين ينتهي.",
 };

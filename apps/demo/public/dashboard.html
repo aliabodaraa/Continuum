@@ -1049,11 +1049,15 @@
             st.textContent = "Building model…";
             st.style.color = "var(--warning, #b45309)";
           } else if (d.phase === "confirm") {
-            // the samples of ordinary use wait for the passkey (the Continuum panel asks for it)
+            // the second half's samples (the work session's, or ordinary use's) wait for the passkey (the Continuum panel asks for it)
             st.textContent = "Samples ready: confirm with your passkey";
             st.style.color = "var(--warning, #b45309)";
+          } else if (d.phase === "work") {
+            // the pad's samples are on file; the rest comes from the work session's short tasks (2026-11-29)
+            st.textContent = "Work session: " + (d.workAdded || 0) + " of " + (d.workNeeded || 4) + " tasks";
+            st.style.color = "var(--warning, #b45309)";
           } else if (d.phase === "use") {
-            // the pad's samples are on file; the rest is collected while the app is used
+            // the pad's samples are on file; the rest is collected while the app is used (Continuum's MOUSE_ENROL_FROM=use)
             st.textContent = "Learning from your use: " + (d.useAdded || 0) + " of " + (d.useNeeded || 4) + " samples";
             st.style.color = "var(--warning, #b45309)";
           } else {

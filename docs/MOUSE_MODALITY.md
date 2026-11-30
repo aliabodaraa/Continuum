@@ -91,10 +91,12 @@ representation, its Table I; Experiment A found no richer representation measura
 
 ## Enrolment
 
-- Server: 8 samples × 55 windows = 440. Since 2026-11-27 four come from the pad (about a minute of its tasks) and four
-  from the user's ordinary use in the same session (the next point). A pad sample saves itself when complete; the SDK
-  and demo show "Sample k of 4" (pips and time left). Each sample must show a step-size interquartile range ≥ 5 px.
-  `MOUSE_ENROL_USE_SAMPLES=0` on ca-service restores the enrolment of eight pad samples.
+- Server: 8 samples × 55 windows = 440. Four come from the pad (about a minute of its tasks). From 2026-11-27 the other
+  four came from the user's ordinary use in the same session (the next point); since 2026-11-30 they come from a work
+  session of four everyday tasks right after the pad (the point after it), and `MOUSE_ENROL_FROM=use` restores
+  ordinary use. A pad sample saves itself when complete; the SDK and demo show "Sample k of 4" (pips and time left).
+  Each sample must show a step-size interquartile range ≥ 5 px. `MOUSE_ENROL_USE_SAMPLES=0` on ca-service restores the
+  enrolment of eight pad samples.
 - Half of the enrolment from ordinary use (2026-11-27). A profile from one sitting on the pad turned its own user down
   at every check: the owner's of 25 and 27 Nov (thresholds 0.79), and, replayed, his six dot-pad samples of one sitting
   in September (0.55). On the pad he moved slowly and exactly (median step 4.1 px, 17% of steps under 2 px); in
@@ -140,11 +142,50 @@ representation, its Table I; Experiment A found no richer representation measura
   they go on sending their checks, show how far the collection is (the SDK: the mouse row and a small card; the
   extension: its popup, the toolbar's mouse bar) and ask for the passkey at the end (the SDK: the card or the
   "+ train" window; the extension: a small request on the page that opens the gateway's page). The demo app's gate
-  holds a new user on the dashboard only while the pad's samples are missing. Status and onboarding answers carry
-  `phase` / `mousePhase`: pad, use, confirm, training, enrolled. Tests: `services/ca-service/test/enrolUse.test.js`
+  held a new user on the dashboard only while the pad's samples were missing (since 2026-11-30 also during the work
+  session). Status and onboarding answers carry `phase` / `mousePhase`: pad, use (or work), confirm, training,
+  enrolled. Tests: `services/ca-service/test/enrolUse.test.js`
   (SQLite and PostgreSQL), `services/gateway/test/topUp.test.js`, `apps/demo/test/mouseGate.test.js`,
   `extension/scripts/e2e_headless_sdk_mouse_use.mjs`, `unit_worker_mouse_use.mjs`, `e2e_headless_ext_mouse_use.mjs`;
-  `e2e_headless_sdk_mouse.mjs` keeps the SDK working against a server that takes eight pad samples.
+  `e2e_headless_sdk_mouse.mjs` keeps the SDK working against a server that takes eight pad samples. Since 2026-11-30
+  this collection serves a first enrolment only with `MOUSE_ENROL_FROM=use`; a trained profile's top-up always uses it.
+- The work session (2026-11-30). The owner, 29 Nov: watching a user's ordinary use cannot make him behave naturally;
+  design tasks that bring his natural movement out. Measured that evening on his laptop: in the three minutes after his
+  pad samples his movement was filling time, median step 13 px (his first sample of "ordinary use" 16.6 px), where his
+  ordinary use of 22-29 Nov was 5.4-7.3 px and his new pad samples 5.0 px. So the second half of a first enrolment is
+  now a work session in the same sitting, right after the pad (`sdk/guard.js` `mouseWorkFlow`; ca-service
+  `MOUSE_ENROL_FROM=work`, the default). The enrolment window grows to the page and gives four everyday tasks, one
+  sample each:
+  - a shop: two goals of four (the cheapest headphones rated 4 stars or more, where the cheapest pair has 3.5; a lamp
+    under $40; the backpack with the most stars; the cheapest mug), then the checkout;
+  - a mail inbox: drag the travel messages into their folder, plus two of three (star a bill, open a message and its
+    link, archive a newsletter);
+  - a news article: select the sentence that says when the bridge opened, plus two of: double-click a name, select a
+    number, open a related article;
+  - account settings: two goals of five (switches, a dropdown, radio buttons, a slider, a colour), then save.
+  Nothing is highlighted, so the user searches, reads and decides as in his work. Every goal is verified from the
+  app's state (the cart, the folders, the selected words, the saved values), so moving alone fills nothing. Orders,
+  prices and goals are drawn anew each run, and the tasks follow the panel's language (Arabic right to left). Each
+  sample is exactly 55 windows taken evenly across its task by the pad's own recorder, sent with `source: "work"`. A
+  refused sample restarts the task; a goal can be skipped after 45 s and an extra goal replaces it; goals done before
+  55 windows bring one more. Outside the onboarding the session can wait ("Continue later"): the samples on file stay,
+  and the panel's mouse row ("enrolment continues — click to go on") opens it again at the next task, chosen by the
+  count on file (after a partial expiry or a lost answer an app can come twice). Left while the model is built, the
+  panel follows the build and switches the mouse on once it is there. `Continuum.confirmMouseSamples()` (the
+  extension's enrolment page, `connect.html`) never opens over the passkey prompt or the onboarding, and
+  `Continuum.mouseEnrolment()` says "off" when the organisation turned the mouse off. ca-service takes a work sample
+  only in phase `work` (409 `work_not_open` before the pad's
+  four, `work_full` once four wait, `pad_full` for a pad sample after the pad), checks it as a pad sample, and keeps it
+  waiting in `mouse_topup_samples`, whose new column `source` (work or use) keeps the two halves apart at a switch or a
+  rollback. Checks in phase `work` collect nothing. The passkey's confirmation moves the four in and queues the model,
+  and nothing else builds a first model: a first enrolment's pad samples, and top-up samples, are cut to their last 55
+  windows (one oversized pad sample used to build a model with no passkey). Enrolment samples, the confirmation, the
+  collection from use, a lock, a reset and a top-up's opening run in one per-user transaction (`lib/userTx.js`, a
+  PostgreSQL advisory lock), so nothing from around a lock or a reset is left waiting. The design was reviewed first
+  as a working prototype with a live readout of what the model sees. The test's robot checks the mechanics only
+  (`extension/scripts/e2e_headless_sdk_work.mjs`, English and Arabic; `services/ca-service/test/enrolWork.test.js`,
+  SQLite and PostgreSQL). Not measured yet: a person's samples from the session. The reading rule is fixed in
+  COORDINATION.md before the owner's enrolment is read.
 - The pad (`sdk/guard.js` `mouseTasks`, 2026-11-24) asks for short tasks in place of one dot to chase, in shuffled
   rounds of nine kinds: click a dot near or far, click numbers in a row, double-click a word, select words by
   dragging, drag a handle along a bar (across or down), click a thin bar at a mark, follow a text with the pointer,

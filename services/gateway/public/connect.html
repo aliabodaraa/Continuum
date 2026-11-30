@@ -177,12 +177,18 @@
           status("Loading…", "busy");
           // 2026-11-25: only the channels that are on for this user (the organisation's console, the operator, or the
           // server's .env). Both were forced on, so a channel switched off got 409 for every sample and this never ended.
-          C.api("/v1/sdk/keystroke/config", { token: session }).catch(function () { return {}; }).then(function (c) {
-            var ks = c.keystroke === "off" ? "off" : "on", ms = c.mouse === "off" ? "off" : "on";
+          // 2026-11-29: what follows the mouse pad, as the server says (its mouse status, secondHalf): a work session of
+          // four short tasks, run by the SDK on this page, or the user's ordinary use of the sites he visits afterwards.
+          Promise.all([
+            C.api("/v1/sdk/keystroke/config", { token: session }).catch(function () { return {}; }),
+            C.api("/v1/sdk/mouse/status", { token: session }).catch(function () { return {}; }),
+          ]).then(function (r) {
+            var c = r[0] || {}, ks = c.keystroke === "off" ? "off" : "on", ms = c.mouse === "off" ? "off" : "on", work = !!r[1] && r[1].secondHalf === "work";
             plan([
               ["fingerprint", "A passkey", "If you have none yet. It is how you prove it's you if Continuum ever doubts it."],
               ks === "on" ? ["keyboard", "Your typing", "Type a few short texts as they appear."] : null,
-              ms === "on" ? ["mouse", "Your mouse", "Move and click as asked. The rest is learned from your normal use afterwards."] : null,
+              ms === "on" ? ["mouse", "Your mouse", work ? "Move and click as asked, then four short everyday tasks: a shop, an inbox, an article and settings."
+                : "Move and click as asked. The rest is learned from your normal use afterwards."] : null,
             ].filter(Boolean));
             loadGuard(ks, ms);
           });
@@ -200,21 +206,45 @@
             // Half of the mouse enrolment is the user's ordinary use (2026-11-27). After the pad the rest is collected
             // by the extension from the sites the user visits; this page is opened again for the passkey that confirms
             // those samples (and a top-up's), and says which of the three moments this is.
-            var G = window.Continuum, me = G.mouseEnrolment ? G.mouseEnrolment() : {};
-            if (me.phase === "use") {
-              art("ok", "check");
-              // the server takes the samples of ordinary use at a pace (2026-11-29): four take at least about 12 minutes
-              title("The pad is done", "Close this tab and use your browser as usual for about 12 minutes. Continuum Guard takes the rest of your mouse samples from your normal movement on the sites you visit, spread over that time, then asks for your passkey once to finish.");
-              toExtension({ type: "continuum-ext-enrolled" });
-              return;
+            // 2026-11-29: on a server whose second half is the work session (MOUSE_ENROL_FROM=work) the SDK runs that
+            // session here, right after the pad, then the passkey and the build, inside its own window; the page gets
+            // onReady once they are over. Should the session still be to do ("work"), it opens it again, and the model
+            // still being built ("training") the page waits for it with the SDK (its callback fires when it is there).
+            // An account locked at load gets onReady at once, under the passkey prompt: what is left is decided once the
+            // passkey is given (the onboarding that follows may finish the mouse itself; the SDK then opens nothing over
+            // it). The mouse off for the site ("off"): nothing to enrol.
+            var G = window.Continuum;
+            (function whenUnlocked() { if (G.isLocked && G.isLocked()) { setTimeout(whenUnlocked, 400); return; } mouseStep(); })();
+            function mouseStep() {
+              var me = G.mouseEnrolment ? G.mouseEnrolment() : {};
+              if (me.phase === "off") { allSet(); return; }
+              if (me.phase === "work" && G.confirmMouseSamples) {
+                art("info", "mouse");
+                title("Your mouse enrolment goes on", "Four short everyday tasks finish your mouse enrolment. They open now.");
+                G.confirmMouseSamples(allSet);
+                return;
+              }
+              if (me.phase === "training" && G.confirmMouseSamples) {
+                art("info", "clock");
+                title("Your mouse model is being built", "Usually under a minute. This page says when it is done.");
+                G.confirmMouseSamples(allSet);
+                return;
+              }
+              if (me.phase === "use") {
+                art("ok", "check");
+                // the server takes the samples of ordinary use at a pace (2026-11-29): four take at least about 12 minutes
+                title("The pad is done", "Close this tab and use your browser as usual for about 12 minutes. Continuum Guard takes the rest of your mouse samples from your normal movement on the sites you visit, spread over that time, then asks for your passkey once to finish.");
+                toExtension({ type: "continuum-ext-enrolled" });
+                return;
+              }
+              if (!G.mouseSamplesWaiting) { allSet(); return; }
+              G.mouseSamplesWaiting().then(function (waiting) {
+                if (!waiting && me.phase !== "training") { allSet(); return; }
+                art("info", "fingerprint");
+                title("One last step", "Your mouse samples are ready. Confirm with your passkey, and only if all the mouse movement was yours.");
+                G.confirmMouseSamples(allSet);
+              });
             }
-            if (!G.mouseSamplesWaiting) { allSet(); return; }
-            G.mouseSamplesWaiting().then(function (waiting) {
-              if (!waiting && me.phase !== "training") { allSet(); return; }
-              art("info", "fingerprint");
-              title("One last step", "Your mouse samples are ready. Confirm with your passkey, and only if all the mouse movement was yours.");
-              G.confirmMouseSamples(allSet);
-            });
           });
         } else {
           var reason = q.get("reason") === "mouse" ? "mouse" : "keystroke";

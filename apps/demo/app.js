@@ -180,13 +180,15 @@ async function passkeySetupGate(req, res, next) {
     // Second modality gate: after keystroke enrollment, a new user must also
     // enroll their mouse dynamics before using the system (mandatory, like the
     // 5-sample keystroke minimum). Onboarding order: passkey → keystroke → mouse.
-    // Half of a mouse enrolment is the user's ordinary use of this app (2026-11-27): once the pad's samples are on
-    // file, Continuum collects the rest from the checks while he uses the pages, and the passkey then confirms them.
-    // So the gate holds only while the pad's samples are missing (mousePhase "pad"). Held until the model existed, as
-    // before, it would keep the user on the dashboard and the other half could never be given. A Continuum from before
-    // the phases says only mouseEnrolled.
-    const mousePadMissing = onboarding.mousePhase ? onboarding.mousePhase === "pad" : !onboarding.mouseEnrolled;
-    if (mousePadMissing) {
+    // Half of a mouse enrolment was the user's ordinary use of this app (2026-11-27): once the pad's samples were on
+    // file, Continuum collected the rest from the checks while he used the pages, and the passkey then confirmed them.
+    // So the gate held only while the pad's samples were missing (mousePhase "pad"). Held until the model existed, it
+    // would have kept the user on the dashboard and the other half could never have been given. Since 2026-11-29 that
+    // half is a work session of four short tasks right after the pad, in the SDK's window on the dashboard (mousePhase
+    // "work"): part of the enrolment, so the gate holds through it too. With Continuum's MOUSE_ENROL_FROM=use the
+    // phase after the pad is "use" again and the pages open. A Continuum from before the phases says only mouseEnrolled.
+    const mouseEnrolmentOpen = onboarding.mousePhase ? ["pad", "work"].includes(onboarding.mousePhase) : !onboarding.mouseEnrolled;
+    if (mouseEnrolmentOpen) {
       if (req.path.startsWith("/api/")) {
         if (allowedApiPaths.has(req.path)) {
           return next();

@@ -25,6 +25,9 @@
 const fs = require("fs");
 const path = require("path");
 process.env.STORAGE = "sqlite";
+// It replays the collection from ordinary use, which since 2026-11-29 runs only with MOUSE_ENROL_FROM=use (the second
+// half of an enrolment comes from a work session otherwise, lib/mouse.js).
+process.env.MOUSE_ENROL_FROM = "use";
 const DAY = process.argv[2];
 if (!/^\d{4}-\d{2}-\d{2}$/.test(DAY || "")) { console.error("usage: node scripts/replay_enrol_use.js <day, e.g. 2026-11-23>"); process.exit(2); }
 process.env.DB_PATH = path.join(require("os").tmpdir(), `replay-enrol-use-${DAY}-${process.pid}.db`);

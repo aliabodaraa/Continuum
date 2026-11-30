@@ -9,6 +9,10 @@
 // Training is done by the RUNNING ca-service (its queue worker), exactly as for a live enrolment:
 // this script only records the job and polls the status clients poll, so the service must be up
 // on the current code.
+// It checks the enrolment of eight pad samples that accumulate sessions of any length, which since 2026-11-27 runs only
+// with MOUSE_ENROL_USE_SAMPLES=0 (a first enrolment is four pad samples of 55 windows and a second half otherwise), so
+// this script's own copy of lib/mouse.js runs that way; the service's worker trains the profile either way.
+process.env.MOUSE_ENROL_USE_SAMPLES = "0";
 const mouse = require("../lib/mouse");
 const db = require("../db");
 

@@ -255,6 +255,25 @@
     menu: '<path d="M4 6h16M4 12h16M4 18h10"/>',
     move: '<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
     pointer: '<path d="M5 3l14 9-7 1.5L8.5 20z"/>',
+    // the work session's four apps (2026-11-29)
+    cart: '<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5h2.6l2.3 11.2a1.4 1.4 0 0 0 1.4 1.1h8.6a1.4 1.4 0 0 0 1.4-1.1L20.5 7H6"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/>',
+    doc: '<path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
+    sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+    star: '<path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8Z"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+    folder: '<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2h9A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5Z"/>',
+    inbox: '<path d="M3 13.5 5.5 5h13l2.5 8.5V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/><path d="M3 13.5h5l1.5 2.5h5l1.5-2.5h5"/>',
+    archive: '<rect x="3" y="4" width="18" height="4.5" rx="1"/><path d="M5 8.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8.5M10 12h4"/>',
+    headphones: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="6" rx="1.5"/><rect x="16.5" y="14" width="4.5" height="6" rx="1.5"/>',
+    lamp: '<path d="M8 3h8l3 7H5Z"/><path d="M12 10v8M8 21h8"/>',
+    bag: '<path d="M8 7.5V6a4 4 0 0 1 8 0v1.5"/><rect x="5" y="7.5" width="14" height="13" rx="3"/><path d="M9 13h6"/>',
+    mug: '<path d="M5 6h11v9a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4Z"/><path d="M16 9h1.5a2.5 2.5 0 0 1 0 5H16"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 21h4"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   };
   function svg(name, cls) { return '<svg viewBox="0 0 24 24" aria-hidden="true"' + (cls ? ' class="' + cls + '"' : "") + ">" + ICON[name] + "</svg>"; }
   // Light by default, dark under data-theme="dark" (applyLook); right-to-left under dir="rtl". Sides are written as
@@ -265,11 +284,14 @@
     "--line:rgba(15,23,42,.08);--line2:rgba(15,23,42,.14);--track:rgba(15,23,42,.09);--acc:#6366f1;--acc2:#8b5cf6;--accw:rgba(99,102,241,.14);",
     "--ok:#16a34a;--okw:rgba(22,163,74,.12);--warn:#d97706;--warnw:rgba(217,119,6,.14);--bad:#dc2626;--badw:rgba(220,38,38,.1);--mut:#94a3b8;",
     "--veil:rgba(15,23,42,.42);--shadow:0 22px 48px -18px rgba(15,23,42,.42),0 3px 10px rgba(15,23,42,.08);--pop:0 40px 90px -28px rgba(15,23,42,.55);",
+    // the work session's tints (its product tiles, its marks) and its stars (2026-11-29)
+    "--t1:#e7f0fd;--t1i:#1d5fb4;--t2:#fff0e6;--t2i:#b4521b;--t3:#e3f7f1;--t3i:#047a62;--t4:#f1edff;--t4i:#5b3fc4;--star:#e3a008;",
     "font:500 12.5px/1.45 var(--font);color:var(--text);-webkit-font-smoothing:antialiased;text-align:start}",
     ".cg[data-theme=dark]{--glass:rgba(15,23,42,.82);--card:#111a2e;--card2:#0b1324;--row:rgba(255,255,255,.04);--text:#e5e9f5;--text2:#cbd5e1;--muted:#94a3b8;--faint:#64748b;",
     "--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.15);--track:rgba(255,255,255,.1);--acc:#818cf8;--acc2:#a78bfa;--accw:rgba(129,140,248,.18);",
     "--ok:#4ade80;--okw:rgba(74,222,128,.13);--warn:#fbbf24;--warnw:rgba(251,191,36,.14);--bad:#f87171;--badw:rgba(248,113,113,.14);--mut:#64748b;",
-    "--veil:rgba(2,6,23,.64);--shadow:0 22px 48px -18px rgba(0,0,0,.75),0 3px 10px rgba(0,0,0,.35);--pop:0 40px 90px -28px rgba(0,0,0,.85)}",
+    "--veil:rgba(2,6,23,.64);--shadow:0 22px 48px -18px rgba(0,0,0,.75),0 3px 10px rgba(0,0,0,.35);--pop:0 40px 90px -28px rgba(0,0,0,.85);",
+    "--t1:#16294a;--t1i:#8dbbf5;--t2:#3a2417;--t2i:#f5a77a;--t3:#0f3229;--t3i:#5fd8b8;--t4:#251f46;--t4i:#b9a8ff}",
     ".cg *{box-sizing:border-box}.cg svg{display:block}",
     // ---- the panel ----
     ".panel{width:276px;background:var(--glass);-webkit-backdrop-filter:blur(16px) saturate(1.5);backdrop-filter:blur(16px) saturate(1.5);border:1px solid var(--line2);border-radius:20px;box-shadow:var(--shadow);overflow:hidden;animation:cg-in .55s cubic-bezier(.2,.9,.25,1.1) both;transition:width .4s cubic-bezier(.2,.8,.2,1),box-shadow .3s}",
@@ -312,6 +334,8 @@
     ".st{position:relative;display:block;margin-top:1px;font-size:11.5px;line-height:1.35;color:var(--muted);overflow-wrap:anywhere;transition:color .35s}",
     ".st::first-letter{text-transform:uppercase}.st b{font-weight:800}.st .pct{font-variant-numeric:tabular-nums}",
     ".st.ok{color:var(--ok)}.st.col{color:var(--acc)}.st.warn{color:var(--warn)}.st.bad{color:var(--bad)}",
+    // a status that opens what it names (the work session still to do, 2026-11-29)
+    ".row.go .st{cursor:pointer;text-decoration:underline;text-underline-offset:2px}",
     ".sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}",
     ".add{width:28px;height:28px;flex:none;border-radius:9px;border:1px solid var(--line2);background:transparent;color:var(--acc);display:grid;place-items:center;cursor:pointer;padding:0;transition:background .2s,transform .2s}",
     ".add:hover{background:var(--accw);transform:translateY(-1px)}",
@@ -430,6 +454,130 @@
     ".msamp{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 12px}.msamp .mhead{font-size:15px;font-weight:800;color:var(--text)}",
     ".msamp .mpips{display:flex;gap:6px}.msamp .mpip{width:14px;height:14px;border-radius:50%;border:2px solid var(--acc);background:transparent;transition:background .3s}",
     ".msamp .mpip.on{background:var(--acc);animation:cg-popin .45s cubic-bezier(.3,1.6,.5,1)}.msamp .msub{font-size:12px;color:var(--muted)}",
+    // ---- the work session (mouseWorkFlow, 2026-11-29): a card as large as the window, and four apps a person works in.
+    // Below a laptop's page it scrolls inside (.wk-scroll), never the page.
+    ".card.work{max-width:none;width:100%;height:calc(100vh - 32px);padding:0;overflow:hidden;display:flex;flex-direction:column;border-radius:22px;font:500 13px/1.45 var(--font)}",
+    ".card.work>.brand{display:none}.card.work>.wizx{top:9px;z-index:7}.card.work .wizload{z-index:50;border-radius:22px}",
+    ".wk{position:relative;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;color:var(--text);text-align:start}.wk [hidden]{display:none!important}",
+    ".cg[data-theme=dark] .wk{color-scheme:dark}",   // the apps' scroll bars and check boxes in the dark too
+    ".wk button,.wk input{font:inherit;color:inherit}.wk h2,.wk h3,.wk h4,.wk h5,.wk p,.wk ol,.wk ul,.wk figure{margin:0}",
+    ".wk-head{flex:none;display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;padding:12px 18px;padding-inline-end:58px;border-bottom:1px solid var(--line)}.wk-head .brand{margin:0}",
+    ".wk-title{font-size:15px;font-weight:800;color:var(--text)}",
+    ".wk-pips{display:flex;gap:6px;align-items:center}.wk-pips i{width:28px;height:6px;border-radius:4px;background:var(--line2)}.wk-pips i.on{background:var(--ok)}.wk-pips i.cur{background:var(--acc)}",
+    ".wk-goal{flex:none;display:flex;align-items:flex-start;gap:12px;padding:12px 18px;background:var(--card2);border-bottom:1px solid var(--line);min-height:62px}.wk-goal.flash{animation:wk-flash .7s ease-out}",
+    ".wk-gic{width:34px;height:34px;flex:none;border-radius:11px;background:var(--accw);color:var(--acc);display:grid;place-items:center}",
+    ".wk-gic svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}",
+    ".wk-gtxt{flex:1;min-width:0}.wk-gnow{font-size:15px;font-weight:700;line-height:1.4;color:var(--text)}",
+    ".wk .wk-glist{list-style:none;margin:5px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted)}",
+    ".wk-glist li{display:flex;align-items:center;gap:5px}.wk-glist li i{width:15px;height:15px;flex:none;border-radius:50%;border:1.5px solid var(--line2);display:grid;place-items:center}",
+    ".wk-glist li.done{color:var(--ok)}.wk-glist li.done i{background:var(--ok);border-color:var(--ok)}",
+    ".wk-glist li.done i svg{width:10px;height:10px;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}",
+    ".wk-glist li.cur{color:var(--acc)}.wk-glist li.cur i{border-color:var(--acc)}.wk-glist li.skip{text-decoration:line-through}",
+    ".wk-gtask{flex:none;font-size:11.5px;font-weight:700;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 10px;white-space:nowrap}.wk-gtask:empty{display:none}",
+    ".wk-msg{display:none;flex:none;padding:8px 18px;background:var(--badw);color:var(--bad);font-size:12.5px;font-weight:600;border-bottom:1px solid var(--line)}.wk-msg.on{display:block}",
+    ".wk>.e{flex:none;margin:8px 18px}",
+    ".wk-scroll{position:relative;flex:1 1 auto;min-height:0;overflow:auto}",
+    ".wk-stage{position:relative;height:100%;min-width:820px;min-height:480px;overflow:hidden;background:var(--card2)}",
+    ".wk-foot{flex:none;display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:9px 18px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}",
+    ".wk-sp{flex:1}.wk-lnk{border:0;background:transparent;color:var(--acc)!important;font-weight:700;cursor:pointer;padding:4px 6px;border-radius:8px}.wk-lnk:hover{background:var(--accw)}.wk-skip{display:none}",
+    ".wk-toast{position:absolute;inset-inline:0;bottom:58px;margin-inline:auto;width:max-content;max-width:80%;background:var(--text);color:var(--card);font-weight:700;font-size:12.5px;padding:8px 14px;border-radius:999px;box-shadow:var(--shadow);z-index:40;opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s;pointer-events:none}.wk-toast.on{opacity:1;transform:none}",
+    // its cover (the start, the passkey, the build)
+    ".wk-cover{position:absolute;inset:0;display:grid;place-items:center;padding:24px;overflow:auto;background:radial-gradient(90% 80% at 50% 0%,var(--accw),transparent 70%),var(--card2)}",
+    ".wk-cc{max-width:540px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:26px 28px;box-shadow:var(--shadow);display:grid;gap:12px;justify-items:start}",
+    ".wk-cc h3{font:800 20px/1.3 var(--font);color:var(--text)}.wk-cc p{font-size:13.5px;line-height:1.65;color:var(--text2)}.wk-cc .e{justify-self:stretch;margin:0}",
+    ".wk .wk-cc ol{padding:0;list-style:none;display:flex;gap:8px;flex-wrap:wrap}",
+    ".wk-cc ol li{display:flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:999px;padding:5px 11px;font-weight:700;font-size:12px;color:var(--text2)}.wk-cc ol li.done{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}",
+    ".wk-cc ol li svg{width:15px;height:15px;fill:none;stroke:var(--acc);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.wk-cc ol li.done svg{stroke:var(--ok)}",
+    ".wk-cc .wk-cnote{font-size:12px;color:var(--muted)}",
+    ".wk-logo,.wk-okic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center}.wk-logo{background:linear-gradient(135deg,var(--acc),var(--acc2))}.wk-okic{background:var(--okw)}",
+    ".wk-logo svg{width:24px;height:24px;fill:none;stroke:#fff;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}",
+    ".wk-okic svg{width:24px;height:24px;fill:none;stroke:var(--ok);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}",
+    ".wk-cc .wizspin{width:34px;height:34px;border-width:4px}.wk-cbtns{display:flex;gap:8px;flex-wrap:wrap}",
+    ".wk-primary{border:0;background:var(--acc);color:#fff!important;font-weight:800;border-radius:11px;padding:10px 20px;cursor:pointer;box-shadow:0 8px 18px -10px var(--acc)}.wk-primary:hover:not(:disabled){filter:brightness(1.07)}.wk-primary:disabled{opacity:.45;cursor:default;box-shadow:none}",
+    ".wk-ghostb{border:1px solid var(--line2);background:var(--card);border-radius:11px;padding:9px 16px;cursor:pointer;font-weight:700;color:var(--text2)!important}.wk-ghostb:disabled{opacity:.45;cursor:default}",
+    // the apps, as an ordinary site draws its own
+    ".wk-app{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--card2);color:var(--text);font:400 13.5px/1.45 var(--font);-webkit-user-select:none;user-select:none}",
+    ".wk-app svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.wk-ic{width:16px;height:16px;flex:none}",
+    ".wk-top{height:54px;flex:none;display:flex;align-items:center;gap:16px;padding:0 18px;background:var(--card);border-bottom:1px solid var(--line)}",
+    ".wk-mark{display:flex;align-items:center;gap:9px;font-weight:800;font-size:15px;white-space:nowrap}",
+    ".wk-mic{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--t1);color:var(--t1i)}.wk-mic svg{width:16px;height:16px}",
+    ".wk-search{flex:1;max-width:340px;height:36px;border:1px solid var(--line2);border-radius:10px;display:flex;align-items:center;gap:8px;padding:0 11px;background:var(--card2);color:var(--muted)}",
+    ".wk-search svg{width:16px;height:16px;flex:none}.wk-search input{border:0;outline:0;background:transparent;flex:1;min-width:0;color:var(--text)}",
+    ".wk-dd{position:relative}.wk-dd-l{color:var(--muted)}",
+    ".wk-dd-b{display:flex;align-items:center;gap:6px;height:34px;padding:0 10px;border:1px solid var(--line2);border-radius:9px;background:var(--card);cursor:pointer;white-space:nowrap}.wk-dd-b:disabled{opacity:.5;cursor:default}",
+    ".wk-dd-m{position:absolute;top:calc(100% + 4px);inset-inline-end:0;min-width:100%;z-index:20;background:var(--card);border:1px solid var(--line2);border-radius:11px;box-shadow:var(--shadow);padding:5px;display:grid}",
+    ".wk-dd-o{border:0;background:transparent;text-align:start;padding:7px 10px;border-radius:8px;cursor:pointer;white-space:nowrap}.wk-dd-o:hover{background:var(--accw)}.wk-dd-o.on{font-weight:800;color:var(--acc)!important}",
+    ".wk-shop{flex:1;min-height:0;display:grid;grid-template-columns:184px minmax(0,1fr);position:relative}",
+    ".wk-filters{padding:18px 16px;border-inline-end:1px solid var(--line);background:var(--card);overflow:auto;display:grid;align-content:start;gap:4px}",
+    ".wk-fh{font-size:11.5px;font-weight:800;color:var(--muted);letter-spacing:.04em;text-transform:uppercase;margin:10px 0 4px}.wk-fh:first-child{margin-top:0}.cg[dir=rtl] .wk-fh{letter-spacing:0}",
+    ".wk-ck{display:flex;align-items:center;gap:8px;padding:5px 4px;border-radius:7px;cursor:pointer}.wk-ck:hover{background:var(--row)}.wk-ck input{width:16px;height:16px;margin:0;accent-color:var(--acc);cursor:pointer}",
+    ".wk-catalog{display:flex;flex-direction:column;min-height:0;min-width:0}.wk-catbar{display:flex;align-items:center;gap:12px;padding:12px 18px 8px}.wk-cnt{flex:1;color:var(--muted);font-size:12.5px}",
+    ".wk-grid{flex:1;min-height:0;overflow:auto;padding:4px 18px 18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(152px,1fr));gap:12px;align-content:start}",
+    ".wk-pc{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:10px;display:flex;flex-direction:column;gap:6px}.wk-pc h4{font:700 13px/1.35 var(--font);color:var(--text)}",
+    ".wk-pt{height:70px;border-radius:9px;display:grid;place-items:center}.wk-pt svg{width:34px;height:34px;stroke-width:1.7}",
+    ".wk-pt.c1{background:var(--t1);color:var(--t1i)}.wk-pt.c2{background:var(--t2);color:var(--t2i)}.wk-pt.c3{background:var(--t3);color:var(--t3i)}.wk-pt.c4{background:var(--t4);color:var(--t4i)}",
+    ".wk-stars{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}.wk-stars em{font-style:normal}",
+    ".wk-st{position:relative;display:inline-block;letter-spacing:1px;line-height:1;font-size:13px}.wk-stb{color:var(--line2)}.wk-stf{position:absolute;inset-inline-start:0;top:0;overflow:hidden;white-space:nowrap;color:var(--star)}",
+    ".wk-pr{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:auto}.wk-pr b{font:800 15px/1 var(--font)}",
+    ".wk-addb{border:1px solid var(--line2);background:var(--card);border-radius:8px;padding:5px 9px;cursor:pointer;font-weight:700;font-size:12px;color:var(--acc)!important}.wk-addb:hover{background:var(--accw)}.wk-addb.did{background:var(--okw);color:var(--ok)!important;border-color:transparent}",
+    ".wk-cartb{margin-inline-start:auto;display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border:1px solid var(--line2);border-radius:10px;background:var(--card);cursor:pointer;font-weight:700}.wk-cartb svg{width:16px;height:16px}",
+    ".wk-badge{min-width:20px;height:20px;border-radius:999px;background:var(--acc);color:#fff;font-size:11px;display:grid;place-items:center;padding:0 5px}",
+    ".wk-drawer{position:absolute;inset-block:0;inset-inline-end:0;width:300px;background:var(--card);border-inline-start:1px solid var(--line2);box-shadow:var(--shadow);display:flex;flex-direction:column;z-index:15}",
+    ".wk-drh{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line);font-weight:800;font-size:14px}",
+    ".wk-x{width:30px;height:30px;border:0;border-radius:9px;background:transparent;display:grid;place-items:center;cursor:pointer;color:var(--muted)!important}.wk-x:hover{background:var(--row)}.wk-x svg{width:16px;height:16px}",
+    ".wk-drl{flex:1;overflow:auto;padding:8px 16px;display:grid;align-content:start;gap:8px}",
+    ".wk-ci{display:flex;align-items:center;gap:10px;padding:8px;border:1px solid var(--line);border-radius:10px}.wk-ci .wk-pt{height:38px;width:38px;flex:none;border-radius:8px}.wk-ci .wk-pt svg{width:20px;height:20px}",
+    ".wk-cit{flex:1;min-width:0}.wk-cit b{display:block;font-size:12.5px}.wk-cit span{font-size:12px;color:var(--muted)}",
+    ".wk-rmv{border:0;background:transparent;color:var(--bad)!important;font-weight:700;font-size:12px;cursor:pointer;padding:4px 6px;border-radius:7px}.wk-rmv:hover{background:var(--badw)}",
+    ".wk-drf{border-top:1px solid var(--line);padding:14px 16px;display:grid;gap:10px}.wk-tot{display:flex;justify-content:space-between;font-weight:700}",
+    ".wk-drmsg{font-size:12px;font-weight:700}.wk-drmsg.bad{color:var(--bad)}.wk-drmsg.ok{color:var(--ok)}.wk-empty{color:var(--muted);font-size:12.5px;padding:14px 0}",
+    ".wk-mail{flex:1;min-height:0;display:grid;grid-template-columns:178px minmax(0,1.1fr) minmax(0,1fr);position:relative}",
+    ".wk-folders{padding:12px 10px;background:var(--card);border-inline-end:1px solid var(--line);display:grid;align-content:start;gap:2px}",
+    ".wk-fold{display:flex;align-items:center;gap:9px;padding:8px 10px;border:1.5px solid transparent;border-radius:9px;background:transparent;cursor:pointer;text-align:start}.wk-fold:hover{background:var(--row)}.wk-fold svg{width:16px;height:16px;flex:none}",
+    ".wk-fold.on{background:var(--accw);color:var(--acc)!important;font-weight:800}.wk-fold.drop{border-color:var(--acc);background:var(--accw)}.wk-fold span{flex:1}.wk-fc{font-size:11px;color:var(--muted);font-weight:700}",
+    ".wk-mlist{overflow:auto;border-inline-end:1px solid var(--line);background:var(--card);min-width:0}",
+    ".wk-mrow{display:flex;gap:10px;align-items:flex-start;padding:11px 14px;border-bottom:1px solid var(--line);cursor:default}.wk-mrow:hover{background:var(--row)}.wk-mrow.sel{background:var(--accw)}",
+    ".wk-mrow.unread .wk-mfrom,.wk-mrow.unread .wk-msubj{font-weight:800}.wk-mrow time{font-size:11.5px;color:var(--muted);white-space:nowrap}",
+    ".wk-mstar{border:0;background:transparent;padding:3px;border-radius:7px;cursor:pointer;color:var(--faint)!important;flex:none}.wk-mstar svg{width:16px;height:16px;stroke-width:1.8}.wk-mstar.on{color:var(--star)!important}.wk-mstar.on svg{fill:currentColor}",
+    ".wk-mtext{flex:1;min-width:0;display:grid;gap:1px}.wk-mfrom{font-size:12.5px}.wk-msubj{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+    ".wk-msnip{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wk-mempty{padding:30px 16px;color:var(--muted);text-align:center}",
+    ".wk-preview{overflow:auto;padding:20px 22px;background:var(--card2);min-width:0}",
+    ".wk-pvh{display:grid;gap:4px;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:12px}.wk-pvh h4{font:800 16px/1.35 var(--font)}.wk-pvh span{font-size:12px;color:var(--muted)}",
+    ".wk-pva{display:flex;gap:8px;margin-top:6px}.wk-pvb{font-size:13.5px;line-height:1.7;color:var(--text2);display:grid;gap:10px}.wk-pvempty{display:grid;place-items:center;height:100%;color:var(--muted)}",
+    ".wk-plink{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line2);background:var(--card);border-radius:9px;padding:7px 12px;cursor:pointer;font-weight:700;color:var(--acc)!important;justify-self:start}.wk-plink:hover{background:var(--accw)}.wk-plink svg{width:16px;height:16px}",
+    ".wk-plink.did{background:var(--okw);color:var(--ok)!important;border-color:transparent}",
+    ".wk-smallb{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);background:var(--card);border-radius:8px;padding:5px 9px;cursor:pointer;font-size:12px;font-weight:700;color:var(--text2)!important}.wk-smallb svg{width:14px;height:14px}",
+    ".wk-ghost{position:absolute;z-index:30;pointer-events:none;background:var(--card);border:1px solid var(--acc);border-radius:9px;padding:6px 10px;font-weight:700;font-size:12px;box-shadow:var(--shadow);max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform:translate(10px,8px)}",
+    ".wk-paper .wk-mark{font:700 18px/1 Georgia,'Times New Roman',serif}.cg[dir=rtl] .wk-paper .wk-mark{font:800 17px/1 var(--font)}",
+    ".wk-pnav{display:flex;gap:18px;margin-inline-start:auto}.wk-pnav a{color:var(--muted);text-decoration:none;font-weight:600}.wk-pnav a:hover{color:var(--text)}",
+    ".wk-art{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:28px;padding:22px 30px 30px;align-items:start}",
+    ".wk-story{max-width:62ch}.wk .wk-story h2{font:800 26px/1.25 var(--font);margin:0 0 6px;color:var(--text)}.wk .wk-byl{font-size:12.5px;color:var(--muted);margin:0 0 14px}",
+    ".wk .wk-fig{margin:0 0 16px}.wk-fig svg{width:100%;height:auto;border-radius:12px;stroke:none}.wk-fig figcaption{font-size:11.5px;color:var(--muted);margin-top:5px}",
+    ".wk-body{display:grid;gap:14px;font-size:15.5px;line-height:1.8;color:var(--text2);cursor:text}.wk-w{border-radius:4px;padding:1px 0}.wk-w.sel{background:color-mix(in srgb,var(--acc) 26%,transparent);color:var(--text)}",
+    ".wk-side{display:grid;gap:8px;position:sticky;top:0}.wk .wk-side h5{margin:6px 0 2px;font-size:11.5px;font-weight:800;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}.cg[dir=rtl] .wk-side h5{letter-spacing:0}",
+    ".wk-side ul{list-style:none;padding:0;display:grid;gap:2px}.wk-most a{font-weight:500;color:var(--text2)}",
+    ".wk-side a{display:block;padding:7px 8px;border-radius:8px;color:var(--text);text-decoration:none;font-weight:600;font-size:13px;line-height:1.4}.wk-side a:hover{background:var(--row);color:var(--acc)}.wk-side a.vis{color:var(--acc)}",
+    ".wk-sky{fill:var(--t1)}.wk-water{fill:color-mix(in srgb,#2b84e4 30%,var(--card))}.wk-bank{fill:color-mix(in srgb,#00b190 35%,var(--card))}.wk-deck{fill:var(--text2)}.wk .wk-arch{fill:none;stroke:var(--text2);stroke-width:6}",
+    ".wk-set{flex:1;min-height:0;display:grid;grid-template-columns:200px minmax(0,1fr)}",
+    ".wk-stabs{background:var(--card);border-inline-end:1px solid var(--line);padding:14px 10px;display:grid;align-content:start;gap:3px}",
+    ".wk-stab{display:flex;align-items:center;gap:10px;padding:9px 11px;border:0;border-radius:9px;background:transparent;cursor:pointer;text-align:start;font-weight:600}.wk-stab:hover{background:var(--row)}.wk-stab svg{width:16px;height:16px;flex:none}",
+    ".wk-stab.on{background:var(--accw);color:var(--acc)!important;font-weight:800}",
+    ".wk-spane{display:flex;flex-direction:column;min-height:0;min-width:0}.wk-sbody{flex:1;overflow:auto;padding:20px 26px;display:grid;align-content:start;gap:4px}.wk .wk-sbody h3{font:800 17px/1.3 var(--font);margin:0 0 8px;color:var(--text)}",
+    ".wk-srow{display:flex;align-items:center;gap:20px;padding:13px 0;border-bottom:1px solid var(--line)}.wk-sl{flex:1;min-width:0;display:grid;gap:1px}.wk-sl b{font-weight:700;font-size:13.5px}.wk-sl span{font-size:12px;color:var(--muted)}",
+    ".wk-sw{width:40px;height:23px;border-radius:999px;border:0;background:var(--line2);position:relative;cursor:pointer;flex:none;transition:background .2s}",
+    ".wk-sw i{position:absolute;top:3px;inset-inline-start:3px;width:17px;height:17px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:inset-inline-start .2s}",
+    ".wk-sw[aria-checked=true]{background:var(--acc)}.wk-sw[aria-checked=true] i{inset-inline-start:20px}",
+    ".wk-radios{display:flex;gap:8px;flex-wrap:wrap}.wk-ro{display:flex;align-items:center;gap:7px;border:1px solid var(--line2);background:var(--card);border-radius:9px;padding:7px 11px;cursor:pointer}",
+    ".wk-ro i{width:15px;height:15px;border-radius:50%;border:2px solid var(--line2);flex:none}.wk-ro[aria-checked=true]{border-color:var(--acc);background:var(--accw)}.wk-ro[aria-checked=true] i{border:5px solid var(--acc)}",
+    ".wk-sld{width:280px;max-width:100%;display:grid;gap:6px}.wk-sldt{position:relative;height:22px;cursor:pointer}",
+    ".wk-sldt::before{content:'';position:absolute;inset-inline:0;top:9px;height:4px;border-radius:4px;background:var(--line2)}",
+    ".wk-sldf{position:absolute;inset-inline-start:0;top:9px;height:4px;border-radius:4px;background:var(--acc)}",
+    ".wk-sldk{position:absolute;top:2px;width:18px;height:18px;margin-inline-start:-9px;border-radius:50%;background:var(--card);border:3px solid var(--acc);box-shadow:0 2px 5px rgba(0,0,0,.2)}",
+    ".wk-slds{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}.wk-sldv{font-weight:800;color:var(--text)}",
+    ".wk-sws{display:flex;gap:9px}.wk-swc{width:26px;height:26px;border-radius:50%;border:2px solid var(--card);box-shadow:0 0 0 1.5px var(--line2);cursor:pointer;background:var(--c)}.wk-swc.on{box-shadow:0 0 0 2.5px var(--text)}",
+    ".wk-inp{height:34px;border:1px solid var(--line2);border-radius:9px;padding:0 10px;display:flex;align-items:center;background:var(--card2);color:var(--text2);min-width:220px}",
+    ".wk-save{flex:none;display:flex;align-items:center;gap:10px;padding:12px 26px;border-top:1px solid var(--line);background:var(--card)}.wk-savem{flex:1;font-size:12px;color:var(--muted)}.wk-savem.dirty{color:var(--acc);font-weight:700}",
+    "@keyframes wk-flash{0%{background:var(--okw)}100%{background:var(--card2)}}",
     ".learn{position:fixed;z-index:2147483646;display:none;width:300px;max-width:calc(100vw - 16px);padding:12px 13px;border-radius:16px;background:var(--glass);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);border:1px solid color-mix(in srgb,var(--ok) 45%,transparent);box-shadow:var(--shadow);font:500 12.5px/1.5 var(--font);color:var(--text);animation:cg-up .45s cubic-bezier(.2,.9,.25,1.1) both}",
     ".learn .lt{display:flex;align-items:center;gap:8px;margin-bottom:3px;font-weight:800;color:var(--text)}",
     ".learn .li{width:24px;height:24px;flex:none;border-radius:8px;display:grid;place-items:center;background:var(--okw);color:var(--ok)}",
@@ -489,6 +637,9 @@
     KS = channelRow("keyboard", "Typing", "keystroke:", reinforceKeystroke, "Add typing samples", toggleKeystrokeCtl, "Typing protection");
     MS = channelRow("mouse", "Mouse", "mouse:", reinforceMouse, "Add mouse samples", toggleMouseCtl, "Mouse protection");
     kbEl = KS.st; ksAddEl = KS.add; ksToggleEl = KS.tgl; mouseEl = MS.st; msAddEl = MS.add; toggleEl = MS.tgl;
+    // The work session still to do (2026-11-29): the mouse row says so, and a click on it opens the session where it was
+    // left, as "+" does (showWorkRow).
+    MS.st.addEventListener("click", function () { if (MS.state && MS.state.o && MS.state.o.go) reinforceMouse(); });
     rows.appendChild(KS.row); rows.appendChild(MS.row);
     pin.appendChild(rows); pbody.appendChild(pin); panel.appendChild(pbody); rootEl.appendChild(panel);
     setKb("mut", "idle"); setMouseRow("mut", "off");
@@ -628,6 +779,7 @@
     if (MS && MS.state) drawRow(MS);
     drawMouseUse();
     updateSummary();
+    if (workHook) workHook();   // a work session on screen follows the new language (mouseWorkFlow)
   }
 
   // ---- the panel handed from one page of the tab to the next (SS_PANEL, 2026-11-29) ----
@@ -638,7 +790,8 @@
   var PANEL_WORDS = ["Typing", "Mouse", "keystroke:", "mouse:", "Add typing samples", "Add mouse samples", "Typing protection", "Mouse protection",
     "Collapse", "Expand", "type {n} characters to start"];
   function panelSnapshot(ksGoesOn) {
-    var row = function (ch) { var st = ch && ch.state; return st ? { cls: st.cls, text: st.text, vars: st.o.vars || null, pct: st.o.pct != null ? st.o.pct : null, prog: st.prog } : null; };
+    // go: the status is a link (the work session still to do), so the next page draws it as one too
+    var row = function (ch) { var st = ch && ch.state; return st ? { cls: st.cls, text: st.text, vars: st.o.vars || null, pct: st.o.pct != null ? st.o.pct : null, prog: st.prog, go: !!st.o.go } : null; };
     var shown = function (n) { return !!n && n.style.display !== "none"; }, on = function (n) { return !!n && n.classList.contains("on"); };
     var s = { v: 1, at: Date.now(), lang: LANG, theme: THEME, hide: panelEl.style.display === "none", ks: row(KS), ms: row(MS),
       sum: { cls: String(sumDotEl.className).replace(/^sdot\s*/, "") || "mut", key: sumEl.getAttribute("data-t") || "" },
@@ -667,7 +820,7 @@
   function paintSnapshot(s) {
     var row = function (ch, r) {
       if (!r) return;
-      ch.state = { cls: r.cls, text: r.text, o: { vars: r.vars || null, pct: r.pct != null && isFinite(r.pct) ? Number(r.pct) : null }, prog: Math.max(0, Math.min(1, Number(r.prog) || 0)) };
+      ch.state = { cls: r.cls, text: r.text, o: { vars: r.vars || null, pct: r.pct != null && isFinite(r.pct) ? Number(r.pct) : null, go: r.go === true }, prog: Math.max(0, Math.min(1, Number(r.prog) || 0)) };
       drawRow(ch);
     };
     row(KS, s.ks); row(MS, s.ms);
@@ -707,7 +860,8 @@
   // A channel's state. cls: ok | col (collecting) | warn | bad | mut; text: English with {slots}, shown in the panel's
   // language; o.vars fill the slots, o.pct is the last score (after the text), o.prog 0..1 fills the ring, o.busy
   // spins it while a check is on its way, o.keep stays in the previous colour and ring (between checks the last
-  // verdict still holds). Kept, so a change of language redraws it.
+  // verdict still holds), o.go makes the status a link to what it names (showWorkRow). Kept, so a change of language
+  // redraws it.
   function setRow(ch, cls, text, o) {
     if (!ch) return;
     o = o || {};
@@ -725,7 +879,7 @@
     var s = ch.state, o = s.o;
     ch.st.className = "st " + s.cls;
     ch.st.innerHTML = '<span class="sr">' + esc(t(ch.prefix)) + " </span>" + h(s.text, o.vars) + (o.pct != null ? ' · <b class="pct">' + Number(o.pct) + "%</b>" : "");
-    ch.row.className = "row " + s.cls + (o.busy ? " busy" : "");
+    ch.row.className = "row " + s.cls + (o.busy ? " busy" : "") + (o.go ? " go" : "");
     ch.pr.style.strokeDashoffset = String(100 - s.prog * 100);
     if (prev && prev.cls !== s.cls) play(ch.st, [{ opacity: 0.2, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 380, easing: "ease-out" });
   }
@@ -951,13 +1105,23 @@
       locked = false; onProbation = true; hideModal(); setKb("ok", "verified ✓"); if (mouseOn) setMouseRow("ok", "watching");
       // The lock dropped the samples of ordinary use collected so far (the server): the collection starts again.
       if (mouseUse && !mouseUse.building) {
-        mouseUse.added = 0; mouseUse.pending = 0; mouseUse.ready = false; useReadyLater = false;
-        if (obState && mouseUse.kind === "enrol") obState.mousePhase = "use";
+        if (mouseUse.kind === "enrol" && mouseHalf === "work") {
+          // the samples of the work session that waited for the passkey went with the lock too (ca-service lib/lock.js):
+          // the session again. Its checks stop, as in phase "work" (they collect nothing), so the row keeps its link.
+          mouseUse = null; useReadyLater = false; mouseWork = { added: 0, needed: mouseWork.needed || 4 };
+          if (obState) obState.mousePhase = "work";
+          stopMouse(); mouseOn = false; updateToggle();
+          showWorkRow();
+        } else {
+          mouseUse.added = 0; mouseUse.pending = 0; mouseUse.ready = false; useReadyLater = false;
+          if (obState && mouseUse.kind === "enrol") obState.mousePhase = "use";
+        }
       }
       drawMouseUse();
       stepUpOnFail = null;
       var verified = ver.d || {};
       if (stepUpOnSuccess) { var cb = stepUpOnSuccess; stepUpOnSuccess = null; try { cb(verified); } catch (e2) {} }
+      openMousePending();   // a page asked for the mouse enrolment's window while the passkey came first (2026-11-29)
       offerUseSample(verified.mouseUseSample);
     } catch (e) {
       modalErrEl.textContent = e.message || t("Verification failed"); modalErrEl.style.display = "block";
@@ -1063,10 +1227,15 @@
   var USE_CONFIRM_ENROL = "Confirm with your passkey to build your mouse model, and only if all the mouse movement since the pad was yours. Unconfirmed samples are removed after an hour.";
   var USE_CONFIRM_TOPUP = "Confirm with your passkey to add them to your model, and only if all the mouse movement since you pressed “Add samples” was yours. Unconfirmed samples are removed after an hour, and your model stays as it is.";
   var USE_GONE = "These samples waited too long and were removed. Carry on using the site: they are collected again.";
-  // No model yet, the pad's samples on file: the checks feed the collection.
+  // No model yet, the pad's samples on file: the checks feed the collection (or, after a work session, its samples wait
+  // for the passkey: "confirm" either way).
   function mouseLearning() { return !!obState && !obState.mouse && (obState.mousePhase === "use" || obState.mousePhase === "confirm"); }
-  // The pad is still to be done (a server from before the phases says only whether a model exists).
-  function mousePadNeeded(ob) { return cfg.mouse !== "off" && !!ob && !ob.mouse && (!ob.mousePhase || ob.mousePhase === "pad"); }
+  // The pad is still to be done (a server from before the phases says only whether a model exists), or since 2026-11-29
+  // the work session after it ("work"): both are the enrolment's own window.
+  function mousePadNeeded(ob) { return cfg.mouse !== "off" && !!ob && !ob.mouse && (!ob.mousePhase || ob.mousePhase === "pad" || ob.mousePhase === "work"); }
+  // The words that ask for the passkey at the end of a first enrolment: its second half was the work session or
+  // ordinary use (mouseHalf).
+  function enrolConfirmText() { return mouseHalf === "work" ? WORK_CONFIRM_ENROL : USE_CONFIRM_ENROL; }
   function useFrom(u, kind, ready) {
     u = u || {};
     var needed = Number(u.needed) || 4, added = Math.min(needed, Number(u.added) || 0);
@@ -1094,7 +1263,7 @@
       lb.style.display = "none"; museEl.querySelector(".le").style.display = "none";
     } else if (m.ready) {
       tt.textContent = t("Your samples are ready");
-      lm.textContent = t(topup ? USE_CONFIRM_TOPUP : USE_CONFIRM_ENROL);
+      lm.textContent = t(topup ? USE_CONFIRM_TOPUP : enrolConfirmText());
       lb.style.display = "flex"; go.style.display = ""; go.textContent = t("Confirm with passkey"); gh.textContent = t("Later");
     } else {
       var v = { a: Math.min(m.added + 1, m.needed), n: m.needed };
@@ -1162,6 +1331,17 @@
     if (!r || mouseUse !== m) return r;
     if (r.status === 423) { drawMouseUse(); return r; }   // locked meanwhile: the passkey prompt is up (reqJson)
     if (r.ok && r.d && r.d.training) { m.building = true; drawMouseUse(); watchMouseBuild(); return r; }
+    if (r.status === 409 && r.d && r.d.error === "topup_incomplete" && m.kind === "enrol" && (r.d.phase === "work" || mouseHalf === "work")) {
+      // the work session's samples waited longer than an hour and were removed: the session again, from the first task
+      // not on file, which says why (2026-11-29)
+      var wk = r.d.work || {};
+      mouseUse = null; useReadyLater = false; mouseWork = { added: Number(wk.added) || 0, needed: Number(wk.needed) || 4 };
+      if (obState) obState.mousePhase = "work";
+      if (mouseOn) { stopMouse(); mouseOn = false; updateToggle(); }
+      drawMouseUse(); showWorkRow();
+      mouseSamples(t(WORK_GONE));
+      return r;
+    }
     if (r.status === 409 && r.d && r.d.error === "topup_incomplete") {
       // they waited longer than an hour and were removed: the collection goes on
       m.ready = false; m.added = Math.min(m.needed, Number(r.d.topUp && r.d.topUp.added) || 0); m.pending = 0;
@@ -1190,12 +1370,19 @@
         if (obState) { obState.mouse = true; obState.mousePhase = "enrolled"; }
         markBoundary(); restartStream();   // the movement the model was built from is not judged by it
         drawMouseUse();
-        if (mouseOn) setMouseRow("ok", "watching");
+        // The row says so whether or not the mouse is on: a work session closed while its model was built (2026-11-29) left
+        // the switch off and the row on "building…". What that window would have done next comes now (mouseBuiltNext).
+        if (mouseOn) setMouseRow("ok", "watching"); else if (cfg.mouse !== "off") setMouseRow("mut", "off");
+        var next = mouseBuiltNext; mouseBuiltNext = null;
+        if (next) { try { next(); } catch (e4) {} }
         var cbs = mouseEnrolledCbs; mouseEnrolledCbs = [];
         cbs.forEach(function (cb) { try { cb(); } catch (e3) {} });
         return;
       }
       if (!d.training && d.trainingError) {
+        mouseBuiltNext = null;
+        // the mouse off (the switch, as a work session left it): the row asks for the passkey again ("+" opens it)
+        if (!mouseOn && cfg.mouse !== "off") setMouseRow("warn", "samples ready — confirm", { prog: 1 });
         m.building = false; drawMouseUse();
         var le = museEl && museEl.querySelector(".le");
         if (le) { le.textContent = t("Building your model failed ({why})", { why: d.trainingError }); le.style.display = "block"; }
@@ -1207,7 +1394,7 @@
   // A reset deleted the profile, its samples and whatever was being collected.
   function mouseWasReset() {
     markBoundary();
-    mouseUse = null; clearTimeout(useBuildT); useReadyLater = false;
+    mouseUse = null; clearTimeout(useBuildT); useReadyLater = false; mouseWork = { added: 0, needed: mouseWork.needed || 4 }; mouseBuiltNext = null;
     if (obState) { obState.mouse = false; obState.mousePhase = "pad"; }
     try { stopMouse(); } catch (e) {}
     mouseOn = false; updateToggle(); setMouseRow("mut", "not enrolled");
@@ -1252,7 +1439,7 @@
         dd.textContent = t("Training on your samples, usually under a minute. You can leave this open.");
       } else if (m.ready) {
         tt.textContent = t("Your samples are ready");
-        dd.textContent = t(topup ? USE_CONFIRM_TOPUP : USE_CONFIRM_ENROL);
+        dd.textContent = t(topup ? USE_CONFIRM_TOPUP : enrolConfirmText());
       } else {
         tt.textContent = topup ? t("Adding samples from your use") : t("Your mouse model is learning from your use");
         dd.textContent = t("Samples of your normal use: {a} of {n}. Carry on as usual; your passkey is asked once they are collected.", v);
@@ -1827,6 +2014,825 @@
     };
   }
 
+  // ================= THE WORK SESSION (2026-11-29) =================
+  // The second half of a FIRST mouse enrolment, in the same sitting, right after the pad (the owner's design of 29 Nov:
+  // "follow the design, then we try"). Until then the four samples after the pad came from the checks of the user's
+  // ordinary use of the site (ca-service lib/mouse.js collectUse). On the owner's laptop that evening the movement right
+  // after the pad was filling movement, not work: the median step 13 px, against 5.4-7.3 px in his ordinary use of 22-29
+  // Nov. Waiting for ordinary use cannot make a person move as he works; a task that occupies the mind can: on web pages
+  // the pointer follows reading and searching (Chen, Anderson & Sohn, CHI 2001; Huang, White & Dumais, CHI 2011). So the
+  // second half is four tasks, one sample each, in apps that look and behave like the sites people work on: a shop, a
+  // mail inbox, a news article and account settings.
+  //   - nothing is highlighted: the user searches, reads and decides (on the pad he aims at a target he already sees)
+  //   - progress comes only from goals verified from the app's state (the cart, where each message is, the words
+  //     selected, the values saved); moving about fills nothing
+  //   - page scale: the session takes the whole window, so the distances are a page's, not a small pad's
+  //   - every order, price, time and goal is drawn again on each run, and each sample comes from another kind of work
+  //   - content and direction follow the panel's language (in Arabic the reading movement runs right to left)
+  //   - a sample is the task's own movement: the windows of the whole task, 55 of them taken evenly across it
+  // The recorder is the pad's (mouse-features.js, unchanged), on the session's own layer. The server takes each sample
+  // with source "work" after the checks a pad sample passes, and keeps it waiting (as it kept the samples of ordinary
+  // use) until the passkey confirms the four (confirmTopUp); then the model is built. A server that still takes the second
+  // half from ordinary use (secondHalf "use", or none) keeps that flow (beginMouseUse). "Add samples" on a trained profile
+  // is unchanged. What the model makes of the session's movement is measured on people, not by the test's robot.
+  // The session marks its state with data-wk-* and each goal's targets with data-wk-goal (the headless test's robot reads
+  // them; they are invisible and no help to a person).
+  var WORK_TASKS = ["shop", "mail", "article", "settings"], WORK_SKIP_MS = 45000, WORK_NEXT_MS = 900, WORK_COVER_MS = 1200;
+  var WORK_CONFIRM_ENROL = "Confirm with your passkey to build your mouse model, and only if you did the four tasks yourself. Unconfirmed samples are removed after an hour.";
+  var WORK_GONE = "These samples waited too long and were removed. The tasks start again.";
+  // mouseHalf: what follows the pad in this user's first enrolment, "work" or "use" ("" until an answer of the server says);
+  // mouseWork: the work session's samples on file; workHook: the session on screen, told when the language changes (redraw)
+  // mouseBuiltNext: what a work session closed while its model was being built would have done once it is there (switch the
+  // mouse on, the opener's own follow-up), run by watchMouseBuild
+  var mouseHalf = "", mouseWork = { added: 0, needed: 4 }, workHook = null, mouseBuiltNext = null;
+  // A page's call to open the enrolment's window (Continuum.confirmMouseSamples, connect.html) made while the passkey comes
+  // first (a lock), the onboarding runs, or a window of the enrolment is open: it is opened once they are over
+  // (openMousePending), never over them. obRunning: the onboarding is on screen (runOnboarding).
+  var mouseOpenPending = false, obRunning = false;
+  // What confirmMouseSamples opens: the window of the samples that wait (or of the build), or the session still to do.
+  function openMouseEnrolment() {
+    if (cfg.mouse === "off" || !window.mouseFeatures) return;
+    if (mouseUse) renderMouseLearning(); else reinforceMouse();
+  }
+  function openMousePending() {
+    if (!mouseOpenPending || locked || signedOut || obRunning || endSampleFlow || !started) return;
+    mouseOpenPending = false;
+    if (obState && obState.mouse) { var cbs = mouseEnrolledCbs; mouseEnrolledCbs = []; cbs.forEach(function (cb) { try { cb(); } catch (e) {} }); return; }
+    openMouseEnrolment();
+  }
+  // A page that knows only the phase (the gateway's onboarding answer says no more): the status says which half the
+  // waiting samples are, and how many of the work session's are on file.
+  function learnMouse() {
+    return reqJson(EP.mouseStatus).then(function (s) {
+      var d = (s && s.d) || {};
+      if (d.secondHalf) mouseHalf = String(d.secondHalf);
+      if (d.workNeeded != null && !d.enrolled) mouseWork = { added: Math.min(Number(d.workNeeded) || 4, Number(d.workAdded) || 0), needed: Number(d.workNeeded) || 4 };
+      drawMouseUse();
+      if (MS && MS.state && MS.state.o && MS.state.o.go) showWorkRow();   // its ring follows the count
+    }).catch(function () {});
+  }
+  function wkInt(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+  function wkPick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function wkShuffle(a) { var b = a.slice(); for (var i = b.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = b[i]; b[i] = b[j]; b[j] = x; } return b; }
+  function wkDistinct(n, a, b) { var out = []; while (out.length < n) { var v = wkInt(a, b); if (out.indexOf(v) < 0) out.push(v); } return out; }
+  function wkMoney(p) { return '<span dir="ltr">$' + Number(p) + "</span>"; }
+  function wkGoal(g) { return g ? ' data-wk-goal="' + g + '"' : ""; }
+  // A short fingerprint of a window (FNV-1a of its JSON): the test checks with it that a sample begins and ends with its
+  // task's first and last windows (data-wk-ends), with no movement in the page.
+  function wkHash(w) { var s = JSON.stringify(w), x = 2166136261; for (var i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; } return x.toString(16); }
+  // The panel's mouse row while the work session is still to do: the enrolment goes on, and a click opens the session where
+  // it was left (buildPanel). Its ring: the samples on file of the eight.
+  function showWorkRow() {
+    if (cfg.mouse === "off" || !MS) return;
+    var need = mouseWork.needed || 4, all = Math.max(need, MOUSE_SAMPLES_REQUIRED);
+    setMouseRow("col", "enrolment continues — click to go on", { prog: (all - need + Math.min(need, mouseWork.added || 0)) / all, go: true });
+  }
+
+  // 1. A shop: twelve products of four kinds in a shuffled grid, filters by kind and by stars, a sort menu, and a cart
+  // that slides in. Two goals of four, then the checkout, which counts the cart. The cheapest headphones have 3.5 stars,
+  // so that goal needs the stars read, not only the prices; one lamp costs under $40; one backpack has five stars.
+  function workShop(c) {
+    var root = c.root;
+    var CAT = {
+      head: { name: t("Headphones"), icon: "headphones", n: 1, items: [t("Studio headphones"), t("Wireless earbuds"), t("Over-ear headphones")] },
+      lamp: { name: t("Lamps"), icon: "lamp", n: 2, items: [t("Desk lamp"), t("Floor lamp"), t("Clip-on reading lamp")] },
+      bag: { name: t("Backpacks"), icon: "bag", n: 3, items: [t("Travel backpack"), t("Laptop backpack"), t("Day pack")] },
+      mug: { name: t("Mugs"), icon: "mug", n: 4, items: [t("Ceramic mug"), t("Travel mug"), t("Glass cup")] },
+    };
+    var KINDS = ["head", "lamp", "bag", "mug"], SORTS = { featured: t("Featured"), lowhigh: t("Price: low to high"), highlow: t("Price: high to low") };
+    var P = [], byId = {}, ans = {}, seq = 0, i, up = function (a, b) { return a - b; };
+    function mk(cat, k, price, stars) { var p = { id: "p" + seq++, cat: cat, name: CAT[cat].items[k], price: price, stars: stars }; P.push(p); byId[p.id] = p; return p; }
+    var pr = wkDistinct(3, 24, 139).sort(up), nm = wkShuffle([0, 1, 2]), st = wkShuffle([4, 4.5]);
+    mk("head", nm[0], pr[0], 3.5); ans.head = mk("head", nm[1], pr[1], st[0]).id; mk("head", nm[2], pr[2], st[1]);
+    nm = wkShuffle([0, 1, 2]); var hi = wkDistinct(2, 45, 95);
+    ans.lamp = mk("lamp", nm[0], wkInt(22, 38), wkPick([3.5, 4, 4.5, 5])).id; mk("lamp", nm[1], hi[0], wkPick([3.5, 4, 4.5])); mk("lamp", nm[2], hi[1], wkPick([4, 4.5, 5]));
+    nm = wkShuffle([0, 1, 2]); st = wkShuffle([3.5, 4, 5]); pr = wkDistinct(3, 30, 119);
+    for (i = 0; i < 3; i++) { var bp = mk("bag", nm[i], pr[i], st[i]); if (st[i] === 5) ans.bag = bp.id; }
+    nm = wkShuffle([0, 1, 2]); pr = wkDistinct(3, 6, 32);
+    var mugs = []; for (i = 0; i < 3; i++) mugs.push(mk("mug", nm[i], pr[i], wkPick([3.5, 4, 4.5, 5])));
+    ans.mug = mugs.slice().sort(function (a, b) { return a.price - b.price; })[0].id;
+    var order = wkShuffle(P.map(function (p) { return p.id; }));
+    var cart = [], placed = false, open = false, msg = "", shown = { head: true, lamp: true, bag: true, mug: true }, four = false, sort = "featured", q = "";
+    function has(id) { return cart.indexOf(id) >= 0; }
+    function hook(id) { for (var k in ans) if (ans[k] === id) return k; return ""; }
+    var bank = [
+      { id: "head", text: t("Add the cheapest headphones rated 4 stars or more to your cart."), check: function () { return has(ans.head); } },
+      { id: "lamp", text: t("Add a lamp that costs less than $40."), check: function () { return has(ans.lamp); } },
+      { id: "bag", text: t("Add the backpack with the most stars."), check: function () { return has(ans.bag); } },
+      { id: "mug", text: t("Add the cheapest mug."), check: function () { return has(ans.mug); } },
+    ];
+    var chosen = wkShuffle(bank).slice(0, 2);
+    root.innerHTML = '<div class="wk-app"><header class="wk-top"><div class="wk-mark"><span class="wk-mic">' + svg("bag") + "</span>" + esc(t("Lumen Store")) + "</div>"
+      + '<label class="wk-search">' + svg("search") + '<input type="text" placeholder="' + esc(t("Search products")) + '" aria-label="' + esc(t("Search products")) + '" autocomplete="off"></label>'
+      + '<button type="button" class="wk-cartb"' + wkGoal("cart") + ">" + svg("cart") + "<span>" + esc(t("Cart")) + '</span><b class="wk-badge">0</b></button></header>'
+      + '<div class="wk-shop"><aside class="wk-filters"><div class="wk-fh">' + esc(t("Category")) + "</div>"
+      + KINDS.map(function (k) { return '<label class="wk-ck"><input type="checkbox" data-cat="' + k + '" checked><span>' + esc(CAT[k].name) + "</span></label>"; }).join("")
+      + '<div class="wk-fh">' + esc(t("Rating")) + '</div><label class="wk-ck"><input type="checkbox" data-four><span>' + esc(t("4 stars and up")) + "</span></label></aside>"
+      + '<section class="wk-catalog"><div class="wk-catbar"><span class="wk-cnt"></span><div class="wk-dd" data-dd="sort"><button type="button" class="wk-dd-b"><span class="wk-dd-l">'
+      + esc(t("Sort:")) + '</span><b class="wk-dd-v"></b>' + svg("chevron", "wk-ic") + '</button><div class="wk-dd-m" hidden>'
+      + ["featured", "lowhigh", "highlow"].map(function (v) { return '<button type="button" class="wk-dd-o" data-v="' + v + '">' + esc(SORTS[v]) + "</button>"; }).join("") + "</div></div></div>"
+      + '<div class="wk-grid"></div></section><aside class="wk-drawer" hidden></aside></div></div>';
+    var grid = root.querySelector(".wk-grid"), drawer = root.querySelector(".wk-drawer"), menu = root.querySelector(".wk-dd-m");
+    function stars(s) { return '<span class="wk-stars"><span class="wk-st"><span class="wk-stb">★★★★★</span><span class="wk-stf" style="width:' + (s / 5) * 100 + '%">★★★★★</span></span><em>' + s.toFixed(1) + "</em></span>"; }
+    function paintGrid() {
+      var list = order.map(function (id) { return byId[id]; }).filter(function (p) { return shown[p.cat] && (!four || p.stars >= 4) && (!q || p.name.toLowerCase().indexOf(q) >= 0); });
+      if (sort === "lowhigh") list.sort(function (a, b) { return a.price - b.price; }); else if (sort === "highlow") list.sort(function (a, b) { return b.price - a.price; });
+      root.querySelector(".wk-cnt").textContent = t("{n} products", { n: list.length });
+      root.querySelector(".wk-dd-v").textContent = SORTS[sort];
+      grid.innerHTML = list.map(function (p) {
+        var did = has(p.id);
+        return '<article class="wk-pc"><div class="wk-pt c' + CAT[p.cat].n + '">' + svg(CAT[p.cat].icon) + "</div><h4>" + esc(p.name) + "</h4>" + stars(p.stars)
+          + '<div class="wk-pr"><b>' + wkMoney(p.price) + '</b><button type="button" class="wk-addb' + (did ? " did" : "") + '" data-add="' + p.id + '"' + wkGoal(hook(p.id)) + ">"
+          + esc(did ? t("Added") : t("Add to cart")) + "</button></div></article>";
+      }).join("");
+    }
+    function paintDrawer() {
+      drawer.hidden = !open;
+      if (!open) return;
+      var items = cart.map(function (id) { return byId[id]; }), tot = items.reduce(function (s, p) { return s + p.price; }, 0);
+      drawer.innerHTML = '<div class="wk-drh"><span>' + esc(t("Cart")) + '</span><button type="button" class="wk-x" data-close aria-label="' + esc(t("Close")) + '">' + svg("x") + "</button></div>"
+        + '<div class="wk-drl">' + (items.length ? items.map(function (p) {
+          return '<div class="wk-ci"><div class="wk-pt c' + CAT[p.cat].n + '">' + svg(CAT[p.cat].icon) + '</div><div class="wk-cit"><b>' + esc(p.name) + "</b><span>" + wkMoney(p.price) + "</span></div>"
+            + '<button type="button" class="wk-rmv" data-rm="' + p.id + '">' + esc(t("Remove")) + "</button></div>";
+        }).join("") : '<p class="wk-empty">' + esc(t("Your cart is empty.")) + "</p>") + "</div>"
+        + '<div class="wk-drf"><div class="wk-tot"><span>' + esc(t("Subtotal")) + "</span><span>" + wkMoney(tot) + "</span></div>"
+        + (msg ? '<div class="wk-drmsg ' + (placed ? "ok" : "bad") + '">' + esc(msg) + "</div>" : "")
+        + '<button type="button" class="wk-primary" data-checkout' + wkGoal("checkout") + (items.length && !placed ? "" : " disabled") + ">" + esc(t("Check out")) + "</button></div>";
+    }
+    function badge() { var b = root.querySelector(".wk-badge"); b.textContent = String(cart.length); play(b, [{ transform: "scale(1)" }, { transform: "scale(1.35)" }, { transform: "scale(1)" }], { duration: 350, easing: "ease-out" }); }
+    c.on(root, "click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("button,input") : null;
+      if (!b || !root.contains(b)) return;
+      if (b.hasAttribute("data-add")) { var id = b.getAttribute("data-add"); if (!has(id)) { cart.push(id); placed = false; msg = ""; badge(); paintGrid(); paintDrawer(); c.changed(); } }
+      else if (b.classList.contains("wk-cartb")) { open = !open; paintDrawer(); }
+      else if (b.hasAttribute("data-close")) { open = false; paintDrawer(); }
+      else if (b.hasAttribute("data-rm")) { cart.splice(cart.indexOf(b.getAttribute("data-rm")), 1); badge(); paintGrid(); paintDrawer(); c.changed(); }
+      else if (b.hasAttribute("data-checkout")) {
+        // the goals of the list (a goal the user skipped is not asked for)
+        var need = chosen.filter(function (g) { return !g.skipped; });
+        if (need.every(function (g) { return g.check(); })) { placed = true; msg = t("Order placed. Thank you!"); } else msg = t("An item from your list is not in the cart yet.");
+        paintDrawer(); c.changed();
+      }
+      else if (b.classList.contains("wk-dd-b")) menu.hidden = !menu.hidden;
+      else if (b.classList.contains("wk-dd-o")) { sort = b.getAttribute("data-v"); menu.hidden = true; paintGrid(); }
+      else if (b.hasAttribute("data-cat")) { shown[b.getAttribute("data-cat")] = !!b.checked; paintGrid(); }
+      else if (b.hasAttribute("data-four")) { four = !!b.checked; paintGrid(); }
+    });
+    c.on(root.querySelector(".wk-search input"), "input", function (e) { q = String(e.target.value || "").trim().toLowerCase(); paintGrid(); });
+    c.on(c.layer, "mousedown", function (e) { if (!(e.target && e.target.closest && e.target.closest(".wk-dd"))) menu.hidden = true; }, true);
+    paintGrid(); paintDrawer();
+    return { goals: chosen.concat([{ id: "checkout", text: t("Open your cart and check out."), check: function () { return placed; } }]),
+      extras: bank.filter(function (g) { return chosen.indexOf(g) < 0; }) };
+  }
+
+  // 2. A mail inbox: folders, a list and a reading pane. The travel messages are dragged into their folder, and two goals
+  // of three: a star on the electricity bill, a link in Lina Haddad's message, the design newsletter archived.
+  function workMail(c) {
+    var root = c.root;
+    var MAIL = [
+      { k: "t1", topic: "travel", from: t("Skyway Air"), subj: t("Your flight to Istanbul is confirmed"), snip: t("Booking ref K7Q2. Departure on Thursday at 08:40 from gate 12."), link: t("View booking") },
+      { k: "t2", topic: "travel", from: t("Harbor Hotel"), subj: t("Hotel reservation: three nights"), snip: t("Check-in from 14:00. Breakfast is included every morning."), link: t("Manage reservation") },
+      { k: "t3", topic: "travel", from: t("RailLink"), subj: t("Train tickets for Saturday"), snip: t("Two seats in coach 5, leaving at 10:15 from platform 3."), link: t("Show tickets") },
+      { k: "b1", topic: "bills", from: t("City Power"), subj: t("Electricity bill for October"), snip: t("The amount due is $64.20, to be paid by 15 December."), link: t("Pay bill") },
+      { k: "b2", topic: "bills", from: t("FiberNet"), subj: t("Your internet invoice is ready"), snip: t("Invoice 20431 for November, total $39.00."), link: t("Open invoice") },
+      { k: "w1", topic: "work", from: t("Lina Haddad"), subj: t("Agenda for Monday’s meeting"), snip: t("Three items: the budget, the new site and hiring."), link: t("View agenda") },
+      { k: "w2", topic: "work", from: t("Omar Saleh"), subj: t("Draft report attached"), snip: t("I added the numbers from the last quarter. Comments welcome."), link: t("Open draft") },
+      { k: "f1", topic: "family", from: t("Mum"), subj: t("Dinner on Friday?"), snip: t("Your aunt is visiting. Come at seven and bring bread."), link: t("Reply") },
+      { k: "n1", topic: "news", from: t("Design Weekly"), subj: t("This week in design"), snip: t("Five tools we liked this month, and one we did not."), link: t("Read online") },
+    ];
+    var TIMES = ["09:41", "09:12", "08:57", "08:30", "07:55", t("Mon"), t("Sun"), t("Sat"), t("Fri")];
+    var M = wkShuffle(MAIL).map(function (m, i) { m.folder = "inbox"; m.star = false; m.unread = Math.random() < 0.55; m.time = TIMES[i]; return m; });
+    function get(k) { for (var i = 0; i < M.length; i++) if (M[i].k === k) return M[i]; return null; }
+    var FOLD = [["inbox", "inbox", t("Inbox")], ["starred", "star", t("Starred")], ["work", "folder", t("Work")], ["travel", "folder", t("Travel")], ["bills", "folder", t("Bills")],
+      ["family", "folder", t("Family")], ["archive", "archive", t("Archives")]];
+    function fname(f) { for (var i = 0; i < FOLD.length; i++) if (FOLD[i][0] === f) return FOLD[i][2]; return f; }
+    var view = "inbox", sel = null, clicked = null, drag = null, ghost = null;
+    var bank = [
+      { id: "star", text: t("Star the electricity bill."), check: function () { return get("b1").star; } },
+      { id: "agenda", text: t("Open the message from Lina Haddad and click “View agenda”."), check: function () { return clicked === "w1"; } },
+      { id: "archive", text: t("Archive the design newsletter."), check: function () { return get("n1").folder === "archive"; } },
+    ];
+    var chosen = wkShuffle(bank).slice(0, 2);
+    var travel = { id: "travel", text: t("Move the travel messages into the Travel folder."),
+      check: function () { return M.filter(function (m) { return m.topic === "travel"; }).every(function (m) { return m.folder === "travel"; }); } };
+    var goals = wkShuffle([travel].concat(chosen));
+    var extras = bank.filter(function (g) { return chosen.indexOf(g) < 0; }).concat([
+      { id: "invoice", text: t("Move the internet invoice into Bills."), check: function () { return get("b2").folder === "bills"; } },
+      { id: "mum", text: t("Star the message from Mum."), check: function () { return get("f1").star; } }]);
+    root.innerHTML = '<div class="wk-app"><header class="wk-top"><div class="wk-mark"><span class="wk-mic">' + svg("mail") + "</span>" + esc(t("Mail")) + "</div>"
+      + '<label class="wk-search">' + svg("search") + '<input type="text" placeholder="' + esc(t("Search mail")) + '" aria-label="' + esc(t("Search mail")) + '" autocomplete="off"></label></header>'
+      + '<div class="wk-mail"><nav class="wk-folders"></nav><section class="wk-mlist"></section><section class="wk-preview"></section></div></div>';
+    var app = root.querySelector(".wk-app"), folds = root.querySelector(".wk-folders"), list = root.querySelector(".wk-mlist"), pv = root.querySelector(".wk-preview");
+    function inView(m) { return view === "starred" ? m.star : m.folder === view; }
+    // the test's way to each goal's target
+    function rowHook(m) { return m.topic === "travel" ? "travel" : m.k === "w1" ? "agenda-row" : m.k === "n1" ? "archive-row" : m.k === "b2" ? "invoice" : ""; }
+    function paintFolders() {
+      folds.innerHTML = FOLD.map(function (f) {
+        var n = M.filter(function (m) { return f[0] === "starred" ? m.star : m.folder === f[0]; }).length;
+        return '<button type="button" class="wk-fold' + (f[0] === view ? " on" : "") + '" data-f="' + f[0] + '"' + wkGoal(f[0] === "travel" || f[0] === "bills" || f[0] === "archive" ? f[0] + "-folder" : "") + ">"
+          + svg(f[1]) + "<span>" + esc(f[2]) + '</span><b class="wk-fc">' + (n || "") + "</b></button>";
+      }).join("");
+    }
+    function paintList() {
+      var here = M.filter(inView);
+      list.innerHTML = here.length ? here.map(function (m) {
+        return '<div class="wk-mrow' + (m.unread ? " unread" : "") + (m.k === sel ? " sel" : "") + '" data-k="' + m.k + '"' + wkGoal(rowHook(m)) + ">"
+          + '<button type="button" class="wk-mstar' + (m.star ? " on" : "") + '" data-star="' + m.k + '" aria-label="' + esc(t("Star")) + '"' + wkGoal(m.k === "b1" ? "star" : m.k === "f1" ? "mum" : "") + ">" + svg("star") + "</button>"
+          + '<div class="wk-mtext"><div class="wk-mfrom">' + esc(m.from) + '</div><div class="wk-msubj">' + esc(m.subj) + '</div><div class="wk-msnip">' + esc(m.snip) + "</div></div><time>" + esc(m.time) + "</time></div>";
+      }).join("") : '<p class="wk-mempty">' + esc(t("No messages here.")) + "</p>";
+    }
+    function paintPv() {
+      var m = sel && get(sel);
+      if (!m) { pv.innerHTML = '<div class="wk-pvempty">' + esc(t("Select a message to read it.")) + "</div>"; return; }
+      pv.innerHTML = '<div class="wk-pvh"><h4>' + esc(m.subj) + "</h4><span>" + esc(m.from) + " · " + esc(m.time) + "</span>"
+        + '<div class="wk-pva"><button type="button" class="wk-smallb" data-arch="' + m.k + '"' + wkGoal(m.k === "n1" ? "archive" : "") + ">" + svg("archive") + esc(t("Archive")) + "</button>"
+        + '<button type="button" class="wk-smallb" data-star="' + m.k + '" aria-label="' + esc(t("Star")) + '">' + svg("star") + (m.star ? "★" : "☆") + "</button></div></div>"
+        + '<div class="wk-pvb"><p>' + esc(m.snip) + '</p><button type="button" class="wk-plink' + (clicked === m.k ? " did" : "") + '" data-link="' + m.k + '"' + wkGoal(m.k === "w1" ? "agenda" : "") + ">"
+        + svg("link") + esc(m.link) + "</button><p>" + esc(t("Best regards,")) + "<br>" + esc(m.from) + "</p></div>";
+    }
+    function paint() { paintFolders(); paintList(); paintPv(); }
+    function move(m, f) {
+      if (f === "starred") m.star = true; else m.folder = f;
+      if (sel === m.k && !inView(m)) sel = null;
+      c.toast(f === "starred" ? "★" : t("Moved to {f}", { f: fname(f) }));
+      paint(); c.changed();
+    }
+    function folderAt(x, y) {
+      var b = folds.querySelectorAll(".wk-fold");
+      for (var i = 0; i < b.length; i++) { var r = b[i].getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return b[i]; }
+      return null;
+    }
+    // a message is dragged by its row (not by its star); a press that does not move opens it
+    c.on(root, "mousedown", function (e) {
+      if (e.button) return;
+      var row = e.target && e.target.closest ? e.target.closest(".wk-mrow") : null;
+      if (!row || e.target.closest(".wk-mstar")) return;
+      drag = { k: row.getAttribute("data-k"), x: e.clientX, y: e.clientY, on: false }; e.preventDefault();
+    });
+    c.on(window, "mousemove", function (e) {
+      if (!drag) return;
+      if (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) { drag.on = true; ghost = el("div", "wk-ghost", get(drag.k).subj); app.appendChild(ghost); }
+      if (!drag.on) return;
+      var r = app.getBoundingClientRect(), f = folderAt(e.clientX, e.clientY), b = folds.querySelectorAll(".wk-fold");
+      ghost.style.left = e.clientX - r.left + "px"; ghost.style.top = e.clientY - r.top + "px";
+      for (var i = 0; i < b.length; i++) b[i].classList.toggle("drop", b[i] === f);
+    });
+    c.on(window, "mouseup", function (e) {
+      if (!drag) return;
+      var d = drag, m = get(d.k), b = folds.querySelectorAll(".wk-fold");
+      drag = null;
+      if (ghost) { ghost.remove(); ghost = null; }
+      for (var i = 0; i < b.length; i++) b[i].classList.remove("drop");
+      if (d.on) { var f = folderAt(e.clientX, e.clientY); if (f && f.getAttribute("data-f") !== view) move(m, f.getAttribute("data-f")); return; }
+      sel = d.k; m.unread = false; paint();
+    });
+    c.on(root, "click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("button") : null;
+      if (!b || !root.contains(b)) return;
+      if (b.hasAttribute("data-f")) { view = b.getAttribute("data-f"); sel = null; paint(); }
+      else if (b.hasAttribute("data-star")) { var m = get(b.getAttribute("data-star")); m.star = !m.star; paint(); c.changed(); }
+      else if (b.hasAttribute("data-arch")) move(get(b.getAttribute("data-arch")), "archive");
+      else if (b.hasAttribute("data-link")) { clicked = b.getAttribute("data-link"); paintPv(); c.changed(); }
+    });
+    paint();
+    return { goals: goals, extras: extras };
+  }
+
+  // 3. A news article: the sentence that says when the bridge opened is selected by dragging over its words, and two goals
+  // of three: double-click the engineer's family name, select how many cars cross a day, open the related article about
+  // the ferry. The selection is drawn here (one span a word), as the pad's is, so it behaves alike in every browser and
+  // inside the shadow root; it runs over the lines in the language's own direction.
+  function workArticle(c) {
+    var root = c.root, words = [], sent = [], wi = 0;
+    var STORY = [
+      [t("For most of its history, Westbrook was a town of two halves."), t("The river that runs through it is wide and fast in spring, and the old ferry could carry only a dozen people at a time.")],
+      [t("The idea of a bridge came from a local engineer, Samir Nassar, who drew the first plans on the back of a school timetable."), t("Work began in 1958 and took more than three years."),
+        t("The bridge finally opened in October 1961, with almost two thousand people waiting on both banks.")],
+      [t("Today the bridge carries about nine thousand cars a day."), t("The ferry still runs in summer, mostly for visitors who want to see the town from the water.")],
+    ];
+    STORY.forEach(function (par) { par.forEach(function (s) { var a = wi; s.split(/\s+/).forEach(function (w) { if (w) { words.push(w); wi++; } }); sent.push([a, wi - 1]); }); });
+    function clean(w) { return w.replace(/[.,،؛:!?"“”'’()]/g, ""); }
+    function find(w) { for (var i = 0; i < words.length; i++) if (clean(words[i]) === w) return i; return -1; }
+    // the words the goals are about, found in the text of the panel's language: the family name, the year, "nine thousand cars"
+    var engIx = find(t("Nassar")), beganIx = find("1958"), carsA = find(t("nine")), carsB = carsA >= 0 ? carsA + 2 : -1, open = sent[4];
+    var hooks = {};
+    hooks[open[0]] = "open-a"; hooks[open[1]] = "open-b";
+    if (engIx >= 0) hooks[engIx] = "eng";
+    if (beganIx >= 0) hooks[beganIx] = "began";
+    if (carsA >= 0) { hooks[carsA] = "cars-a"; hooks[carsB] = "cars-b"; }
+    var html = "", k = 0;
+    STORY.forEach(function (par) {
+      html += "<p>";
+      par.forEach(function (s) { s.split(/\s+/).forEach(function (w) { if (!w) return; html += '<span class="wk-w" data-i="' + k + '"' + wkGoal(hooks[k]) + ">" + esc(w) + "</span> "; k++; }); });
+      html += "</p>";
+    });
+    var flag = { open: false, eng: false, cars: false, ferry: false, began: false };
+    var bank = [
+      { id: "eng", text: t("Double-click the engineer’s family name."), check: function () { return flag.eng; } },
+      { id: "cars", text: t("Select how many cars cross the bridge each day."), check: function () { return flag.cars; } },
+      { id: "ferry", text: t("Open the related article about the old ferry."), check: function () { return flag.ferry; } },
+    ];
+    var chosen = wkShuffle(bank).slice(0, 2);
+    var goals = wkShuffle([{ id: "open", text: t("Select the sentence that says when the bridge opened."), check: function () { return flag.open; } }].concat(chosen));
+    var extras = bank.filter(function (g) { return chosen.indexOf(g) < 0; }).concat([{ id: "began", text: t("Double-click the year work on the bridge began."), check: function () { return flag.began; } }]);
+    var RELATED = [t("How the old ferry worked"), t("Ten walks along the river"), t("Trains that never came to Westbrook"), t("A short history of the market")];
+    var MOST = [t("Market hours change for winter"), t("The school choir wins again"), t("Roadworks on Mill Street")];
+    var NAV = [t("News"), t("Town"), t("Culture"), t("Weather")];
+    var bridge = '<svg viewBox="0 0 600 150" role="img" aria-label="' + esc(t("Westbrook bridge, 1961")) + '"><rect class="wk-sky" width="600" height="150"/><rect class="wk-water" y="104" width="600" height="46"/>'
+      + '<path class="wk-bank" d="M0 92h70l22 58H0Z"/><path class="wk-bank" d="M600 92H530l-22 58h92Z"/><rect class="wk-deck" x="60" y="86" width="480" height="9" rx="2"/>'
+      + '<path class="wk-arch" d="M92 134a52 52 0 0 1 104 0M196 134a52 52 0 0 1 104 0M300 134a52 52 0 0 1 104 0M404 134a52 52 0 0 1 104 0"/></svg>';
+    root.innerHTML = '<div class="wk-app"><header class="wk-top wk-paper"><div class="wk-mark">' + esc(t("The Riverside Journal")) + '</div><nav class="wk-pnav">'
+      + NAV.map(function (x) { return '<a href="#" data-nav>' + esc(x) + "</a>"; }).join("") + "</nav></header>"
+      + '<div class="wk-art"><article class="wk-story"><h2>' + esc(t("A bridge that changed a small town")) + '</h2><p class="wk-byl">' + esc(t("By Maya Karam · 4 min read")) + "</p>"
+      + '<figure class="wk-fig">' + bridge + "<figcaption>" + esc(t("Westbrook bridge, 1961")) + '</figcaption></figure><div class="wk-body">' + html + "</div></article>"
+      + '<aside class="wk-side"><h5>' + esc(t("Related")) + "</h5><ul>"
+      + RELATED.map(function (r, i) { return '<li><a href="#" data-r="' + i + '"' + wkGoal(i === 0 ? "ferry" : "") + ">" + esc(r) + "</a></li>"; }).join("")
+      + "</ul><h5>" + esc(t("Most read")) + '</h5><ul class="wk-most">' + MOST.map(function (r) { return '<li><a href="#" data-nav>' + esc(r) + "</a></li>"; }).join("") + "</ul></aside></div></div>";
+    var body = root.querySelector(".wk-body"), spans = Array.prototype.slice.call(body.querySelectorAll(".wk-w"));
+    var anchor = -1, focus = -1, down = false;
+    // the word under a point, else the nearest one within `reach` px (a line apart counts four times), as the pad's
+    function wordAt(x, y, reach) {
+      var best = -1, bd = reach;
+      for (var i = 0; i < spans.length; i++) {
+        var r = spans[i].getBoundingClientRect();
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return i;
+        var d = Math.max(r.left - x, 0, x - r.right) + 4 * Math.max(r.top - y, 0, y - r.bottom);
+        if (d <= bd) { bd = d; best = i; }
+      }
+      return best;
+    }
+    function paintSel() { var lo = Math.min(anchor, focus), hi = Math.max(anchor, focus); spans.forEach(function (s, i) { s.classList.toggle("sel", anchor >= 0 && i >= lo && i <= hi); }); }
+    // the words selected, at the release: the sentence (a word more or less at either end), the number of cars ("nine
+    // thousand" is the answer, "about nine thousand cars a day" too)
+    function judge() {
+      if (anchor < 0) return;
+      var lo = Math.min(anchor, focus), hi = Math.max(anchor, focus);
+      if (Math.abs(lo - open[0]) <= 1 && Math.abs(hi - open[1]) <= 1) flag.open = true;
+      if (carsA >= 0 && lo >= carsA - 1 && lo <= carsA && hi >= carsA + 1 && hi <= carsB + 2) flag.cars = true;
+      c.changed();
+    }
+    c.on(body, "mousedown", function (e) { if (e.button) return; var w = wordAt(e.clientX, e.clientY, 30); if (w < 0) return; anchor = focus = w; down = true; paintSel(); e.preventDefault(); });
+    c.on(window, "mousemove", function (e) { if (!down) return; var w = wordAt(e.clientX, e.clientY, 1e9); if (w >= 0 && w !== focus) { focus = w; paintSel(); } });
+    c.on(window, "mouseup", function () { if (!down) return; down = false; judge(); });
+    c.on(body, "dblclick", function (e) {
+      var w = wordAt(e.clientX, e.clientY, 0);
+      if (w < 0) return;
+      anchor = focus = w; paintSel();
+      if (w === engIx) flag.eng = true;
+      if (w === beganIx) flag.began = true;
+      c.changed();
+    });
+    c.on(root, "click", function (e) {
+      var a = e.target && e.target.closest ? e.target.closest("a") : null;
+      if (!a || !root.contains(a)) return;
+      e.preventDefault();
+      if (a.hasAttribute("data-r")) { a.classList.add("vis"); if (a.getAttribute("data-r") === "0") { flag.ferry = true; c.changed(); } }
+    });
+    return { goals: goals, extras: extras };
+  }
+
+  // 4. Account settings: four tabs of switches, menus, radios, a slider and colours, and a save bar. Two goals of five are
+  // made on the controls, then saved: the last goal counts the values saved.
+  function workSettings(c) {
+    var root = c.root;
+    var COL = { indigo: "#6366f1", green: "#16a34a", orange: "#ea7a1a", rose: "#e11d63", teal: "#0d9488", slate: "#64748b" };
+    var CNAME = { indigo: t("Indigo"), green: t("Green"), orange: t("Orange"), rose: t("Rose"), teal: t("Teal"), slate: t("Slate") };
+    function copy(o) { var x = {}; for (var k in o) x[k] = o[k]; return x; }
+    var val = { email: true, push: false, weekly: false, time: "08:00", quiet: 23, lang: LANG, datefmt: "mdy", tz: "dam", priv: false, online: true, search: true, msg: "all", accent: "indigo" };
+    var saved = copy(val), savedOnce = false, tab = "profile", sliding = false;
+    var bank = [
+      { id: "weekly", text: t("Turn on the weekly report and set its delivery time to 09:00."), ok: function (v) { return v.weekly && v.time === "09:00"; } },
+      { id: "dmy", text: t("Show dates as day/month/year."), ok: function (v) { return v.datefmt === "dmy"; } },
+      { id: "priv", text: t("Make your profile private and hide when you’re online."), ok: function (v) { return v.priv && !v.online; } },
+      { id: "quiet", text: t("Make quiet hours start at 22:00."), ok: function (v) { return v.quiet === 22; } },
+      { id: "green", text: t("Change the accent colour to green."), ok: function (v) { return v.accent === "green"; } },
+    ];
+    var picked = wkShuffle(bank).slice(0, 2);
+    var chosen = picked.map(function (g) { return { id: g.id, text: g.text, ok: g.ok, check: function () { return g.ok(val); } }; });
+    var goals = chosen.concat([{ id: "save", text: t("Save your changes."),
+      check: function () { return savedOnce && chosen.every(function (g) { return g.skipped || g.ok(saved); }); } }]);
+    var extras = bank.filter(function (g) { return picked.indexOf(g) < 0; }).map(function (g) { return { id: g.id, text: g.text, check: function () { return g.ok(saved); } }; });
+    function dirty() { for (var k in val) if (val[k] !== saved[k]) return true; return false; }
+    var TABS = [["profile", "user", t("Profile")], ["notif", "bell", t("Notifications")], ["lang", "globe", t("Language and region")], ["priv", "lock", t("Privacy")]];
+    function sw(k, g) { return '<button type="button" class="wk-sw" role="switch" aria-checked="' + !!val[k] + '" data-sw="' + k + '"' + wkGoal(g) + "><i></i></button>"; }
+    function row(label, hint, ctl) { return '<div class="wk-srow"><div class="wk-sl"><b>' + esc(label) + "</b>" + (hint ? "<span>" + esc(hint) + "</span>" : "") + "</div>" + ctl + "</div>"; }
+    // a menu (key, [[value, label]], disabled, {value: goal}), radios (key, [[value, label]], {value: goal})
+    function dd(k, opt, dis, g) {
+      var cur = opt.filter(function (o) { return o[0] === val[k]; })[0] || opt[0];
+      return '<div class="wk-dd" data-dd="' + k + '"><button type="button" class="wk-dd-b"' + (dis ? " disabled" : "") + '><b class="wk-dd-v">' + esc(cur[1]) + "</b>" + svg("chevron", "wk-ic") + "</button>"
+        + '<div class="wk-dd-m" hidden>' + opt.map(function (o) {
+          return '<button type="button" class="wk-dd-o' + (o[0] === val[k] ? " on" : "") + '" data-v="' + esc(o[0]) + '"' + wkGoal(g && g[o[0]]) + ">" + esc(o[1]) + "</button>"; }).join("") + "</div></div>";
+    }
+    function radios(k, opt, g) {
+      return '<div class="wk-radios">' + opt.map(function (o) {
+        return '<button type="button" class="wk-ro" role="radio" aria-checked="' + (val[k] === o[0]) + '" data-ro="' + k + '" data-v="' + esc(o[0]) + '"' + wkGoal(g && g[o[0]]) + "><i></i><span>" + esc(o[1]) + "</span></button>";
+      }).join("") + "</div>";
+    }
+    function pct() { return ((val.quiet - 18) / 5) * 100; }
+    function pane() {
+      if (tab === "profile") return "<h3>" + esc(t("Profile")) + "</h3>" + row(t("Display name"), "", '<div class="wk-inp">' + esc(t("Alex Morgan")) + "</div>")
+        + row(t("Email"), "", '<div class="wk-inp" dir="ltr">alex.morgan@example.com</div>')
+        + row(t("Accent colour"), t("Used for buttons and links"), '<div class="wk-sws">' + Object.keys(COL).map(function (k) {
+          return '<button type="button" class="wk-swc' + (val.accent === k ? " on" : "") + '" data-col="' + k + '" style="--c:' + COL[k] + '" aria-label="' + esc(CNAME[k]) + '" title="' + esc(CNAME[k]) + '"'
+            + wkGoal(k === "green" ? "green" : "") + "></button>"; }).join("") + "</div>");
+      if (tab === "notif") return "<h3>" + esc(t("Notifications")) + "</h3>" + row(t("Email notifications"), t("A message for every new comment"), sw("email"))
+        + row(t("Push notifications"), t("On this device"), sw("push")) + row(t("Weekly report"), t("A summary of your week"), sw("weekly", "weekly"))
+        + row(t("Delivery time"), t("When the weekly report arrives"), dd("time", ["07:00", "08:00", "09:00", "10:00", "11:00"].map(function (x) { return [x, x]; }), !val.weekly, { "09:00": "weekly-time" }))
+        + row(t("Quiet hours start"), t("No notifications after this time"), '<div class="wk-sld"><div class="wk-sldt" data-sld="quiet"' + wkGoal("quiet") + '><i class="wk-sldf" style="width:' + pct() + '%"></i>'
+          + '<b class="wk-sldk" style="inset-inline-start:' + pct() + '%"></b></div><div class="wk-slds"><span dir="ltr">18:00</span><span class="wk-sldv" dir="ltr">' + val.quiet + ':00</span><span dir="ltr">23:00</span></div></div>');
+      if (tab === "lang") return "<h3>" + esc(t("Language and region")) + "</h3>"
+        + row(t("Language"), "", dd("lang", [["en", t("English")], ["ar", t("العربية")], ["fr", t("Français")], ["de", t("Deutsch")], ["tr", t("Türkçe")]]))
+        + row(t("Date format"), "", radios("datefmt", [["dmy", "31/12/2026"], ["mdy", "12/31/2026"], ["ymd", "2026-12-31"]], { dmy: "dmy" }))
+        + row(t("Time zone"), "", dd("tz", [["dam", t("Damascus (UTC+3)")], ["ist", t("Istanbul (UTC+3)")], ["ber", t("Berlin (UTC+1)")], ["lon", t("London (UTC+0)")]]));
+      return "<h3>" + esc(t("Privacy")) + "</h3>" + row(t("Private profile"), t("Only people you approve see your posts"), sw("priv", "priv")) + row(t("Show when I’m online"), "", sw("online", "online"))
+        + row(t("Let search engines find me"), "", sw("search")) + row(t("Who can message me"), "", radios("msg", [["all", t("Everyone")], ["follow", t("People I follow")], ["none", t("No one")]]));
+    }
+    function saveNote() { var d = dirty(); return { cls: "wk-savem" + (d ? " dirty" : ""), text: d ? t("You have unsaved changes") : savedOnce ? t("All changes saved") : "" }; }
+    function paint() {
+      var d = dirty(), n = saveNote();
+      root.innerHTML = '<div class="wk-app"><header class="wk-top"><div class="wk-mark"><span class="wk-mic">' + svg("sliders") + "</span>" + esc(t("Account settings")) + "</div></header>"
+        + '<div class="wk-set"><nav class="wk-stabs">' + TABS.map(function (x) {
+          return '<button type="button" class="wk-stab' + (x[0] === tab ? " on" : "") + '" data-tab="' + x[0] + '">' + svg(x[1]) + "<span>" + esc(x[2]) + "</span></button>"; }).join("")
+        + '</nav><div class="wk-spane"><div class="wk-sbody">' + pane() + '</div><div class="wk-save"><span class="' + n.cls + '">' + esc(n.text) + "</span>"
+        + '<button type="button" class="wk-ghostb" data-act="discard"' + (d ? "" : " disabled") + ">" + esc(t("Discard")) + "</button>"
+        + '<button type="button" class="wk-primary" data-act="save"' + wkGoal("save") + (d ? "" : " disabled") + ">" + esc(t("Save changes")) + "</button></div></div></div></div>";
+    }
+    // the slider follows the pointer while its button is held, right to left in Arabic
+    function setQuiet(x) {
+      var tr = root.querySelector("[data-sld]");
+      if (!tr) return;
+      var r = tr.getBoundingClientRect(), f = (x - r.left) / Math.max(1, r.width);
+      if (getComputedStyle(tr).direction === "rtl") f = 1 - f;
+      var v = Math.round(18 + Math.max(0, Math.min(1, f)) * 5);
+      if (v === val.quiet) return;
+      val.quiet = v;
+      var p = pct(), n = saveNote(), m = root.querySelector(".wk-savem"), bs = root.querySelectorAll(".wk-save button");
+      root.querySelector(".wk-sldf").style.width = p + "%"; root.querySelector(".wk-sldk").style.insetInlineStart = p + "%"; root.querySelector(".wk-sldv").textContent = v + ":00";
+      m.className = n.cls; m.textContent = n.text;
+      for (var i = 0; i < bs.length; i++) bs[i].disabled = !dirty();
+      c.changed();
+    }
+    c.on(root, "mousedown", function (e) {
+      var tg = e.target && e.target.closest ? e.target : null;
+      if (!(tg && tg.closest(".wk-dd"))) { var ms = root.querySelectorAll(".wk-dd-m"); for (var i = 0; i < ms.length; i++) ms[i].hidden = true; }
+      if (tg && tg.closest("[data-sld]") && !e.button) { sliding = true; setQuiet(e.clientX); e.preventDefault(); }
+    });
+    c.on(window, "mousemove", function (e) { if (sliding) setQuiet(e.clientX); });
+    c.on(window, "mouseup", function () { if (sliding) { sliding = false; paint(); } });
+    c.on(root, "click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("button") : null;
+      if (!b || !root.contains(b)) return;
+      if (b.hasAttribute("data-tab")) { tab = b.getAttribute("data-tab"); paint(); return; }
+      if (b.hasAttribute("data-sw")) { var k = b.getAttribute("data-sw"); val[k] = !val[k]; }
+      else if (b.classList.contains("wk-dd-b")) {
+        var m = b.parentNode.querySelector(".wk-dd-m"), was = m.hidden, ms = root.querySelectorAll(".wk-dd-m");
+        for (var i = 0; i < ms.length; i++) ms[i].hidden = true;
+        m.hidden = !was;
+        return;
+      }
+      else if (b.classList.contains("wk-dd-o")) val[b.closest("[data-dd]").getAttribute("data-dd")] = b.getAttribute("data-v");
+      else if (b.hasAttribute("data-ro")) val[b.getAttribute("data-ro")] = b.getAttribute("data-v");
+      else if (b.hasAttribute("data-col")) val.accent = b.getAttribute("data-col");
+      else if (b.getAttribute("data-act") === "save") { saved = copy(val); savedOnce = true; c.toast(t("Changes saved")); }
+      else if (b.getAttribute("data-act") === "discard") val = copy(saved);
+      else return;
+      paint(); c.changed();
+    });
+    paint();
+    return { goals: goals, extras: extras };
+  }
+
+  var WORK_APPS = {
+    shop: { icon: "cart", name: function () { return t("Shop"); }, build: workShop },
+    mail: { icon: "mail", name: function () { return t("Mail"); }, build: workMail },
+    article: { icon: "doc", name: function () { return t("Article"); }, build: workArticle },
+    settings: { icon: "sliders", name: function () { return t("Settings"); }, build: workSettings },
+  };
+
+  // The session: a cover, the tasks from the first one not on file, then the passkey and the model, in one window.
+  // opts: mouseSampleFlow's (onClose, dismissLabel, allowReset, onEnrolled, resolveOnTrained, onAlreadyEnrolled);
+  // at: { added, needed (the samples the server has and wants), per (windows in a sample: the server takes a work sample
+  //       of exactly this many), confirm (they all wait already), building (they are in and the model is being built),
+  //       note (said above the cover) }
+  function mouseWorkFlow(opts, at) {
+    if (endSampleFlow) endSampleFlow();
+    var needed = Math.max(1, Number(at.needed) || 4), per = Number(at.per) || MOUSE_SAMPLE_WINDOWS;
+    var S = { i: Math.max(0, Math.min(needed, Number(at.added) || 0)), mode: "", active: false, sending: false, confirming: false, building: false, ended: false,
+      goals: [], extras: [], cur: null, curAt: 0, tracker: null, iv: null, offs: [], seq: 0, lang: LANG, nextT: null, pollT: null, toastT: null, watch: null };
+    if (at.building) S.i = needed;   // the samples are in: the model is being built
+    mouseHalf = "work"; mouseWork = { added: S.i, needed: needed };
+    if (obState && !obState.mouse) obState.mousePhase = at.building ? "training" : at.confirm || S.i >= needed ? "confirm" : "work";
+    // In the onboarding the × signs out, as on the pad (and is shown only when the page names its sign-in page).
+    openWiz('<div class="wk" id="cwork">'
+      + '<div class="wk-head"><div class="brand"><span class="b2">' + svg("logo") + '</span>CONTINUUM · <span data-t="secure onboarding">' + h("secure onboarding") + "</span></div>"
+      + '<div class="wk-title" data-t="Work session">' + h("Work session") + '</div><div class="wk-pips" aria-hidden="true"></div></div>'
+      + '<div class="wk-goal"><span class="wk-gic"></span><div class="wk-gtxt"><div class="wk-gnow" aria-live="polite"></div><ol class="wk-glist"></ol></div><span class="wk-gtask"></span></div>'
+      + '<div class="wk-msg" role="alert"></div><div class="e"></div><div class="wk-scroll"><div class="wk-stage"></div></div>'
+      + '<div class="wk-foot"><span class="wk-count"></span><span class="wk-sp"></span>'
+      + (opts.allowReset ? '<a href="#" class="danger wk-reset">' + svg("trash") + h("Reset my mouse profile") + "</a>" : "")
+      + '<button type="button" class="wk-lnk wk-skip" data-t="Skip this goal">' + h("Skip this goal") + "</button>"
+      // outside the onboarding the session can wait: what is on file stays, the task on screen is drawn anew when it goes on
+      + (opts.dismissLabel ? '<button type="button" class="wk-lnk wk-later">' + h("Continue later") + "</button>" : "")
+      + '</div><div class="wk-toast" role="status" aria-live="polite"></div><div class="wizload"><span class="wizspin"></span><span class="wk-loadt"></span></div></div>',
+      opts.onClose === doLogout ? doLogout : close, "work");
+    var card = wizEl.querySelector("#cwork"), stage = card.querySelector(".wk-stage"), scroller = card.querySelector(".wk-scroll"), goalBar = card.querySelector(".wk-goal");
+    var gic = card.querySelector(".wk-gic"), gnow = card.querySelector(".wk-gnow"), glist = card.querySelector(".wk-glist"), gtask = card.querySelector(".wk-gtask");
+    var msgEl = card.querySelector(".wk-msg"), errEl = card.querySelector(":scope > .e"), count = card.querySelector(".wk-count"), skip = card.querySelector(".wk-skip"), toastEl = card.querySelector(".wk-toast");
+    var load = card.querySelector(".wizload"), loadT = card.querySelector(".wk-loadt"), later = card.querySelector(".wk-later"), reset = card.querySelector(".wk-reset");
+
+    // every listener a task adds (on its app, the session's layer, the window) goes with the task
+    function on(node, type, fn, opt) { node.addEventListener(type, fn, opt); S.offs.push(function () { node.removeEventListener(type, fn, opt); }); }
+    function stopTask() {
+      S.active = false;
+      if (S.iv) clearInterval(S.iv);
+      S.iv = null;
+      while (S.offs.length) { try { S.offs.pop()(); } catch (e) {} }
+      if (S.tracker) { S.tracker.stop(); S.tracker = null; }
+    }
+    function end() {
+      if (S.ended) return;
+      S.ended = true;
+      stopTask();
+      clearTimeout(S.nextT); clearTimeout(S.pollT); clearTimeout(S.toastT); clearInterval(S.watch);
+      if (endSampleFlow === end) endSampleFlow = null;
+      if (workHook === relang) workHook = null;
+      if (S.building) {   // left while the model is being built: the panel follows the build from here (watchMouseBuild)
+        S.building = false;
+        mouseUse = useFrom({ added: needed, needed: needed }, "enrol", true); mouseUse.building = true;
+        mouseBuiltNext = afterBuilt;   // and does then what this window would have done
+        watchMouseBuild();
+      }
+    }
+    // Once the model is there: the opener's follow-up (the panel's: the mouse on), or the mouse on unless the organisation
+    // turned it off. Not before the guard has started (the onboarding's own end starts it).
+    function afterBuilt() {
+      if (opts.onEnrolled) opts.onEnrolled();
+      else if (started && cfg.mouse !== "off" && !mouseOn) setMouse(true);
+    }
+    endSampleFlow = end; workHook = relang;
+    // × (outside the onboarding) or "Continue later": what is on file stays, and the panel says where the enrolment is
+    function close() {
+      var mode = S.mode;
+      end();
+      opts.onClose();
+      if (mode === "confirm") beginMouseUse({ phase: "confirm", use: { added: needed, needed: needed } });   // its card asks for the passkey
+      else if (mode !== "building") { if (obState && !obState.mouse) obState.mousePhase = "work"; showWorkRow(); }
+    }
+    // The account was locked meanwhile (the other channel, another tab): the passkey prompt comes first, and this window,
+    // which would cover it, gives way. After the passkey the session goes on from what the server still holds (a lock
+    // drops the samples that wait, so the tasks begin again).
+    function lockedNow() {
+      end(); closeWiz();
+      if (!locked) { locked = true; showModal(); }
+      stepUpOnSuccess = chain(stepUpOnSuccess, function () { mouseSampleFlow(opts); });
+    }
+    // the organisation turned the mouse off meanwhile (its console)
+    // (in the onboarding it goes on without the mouse: "off", which it never takes for a model)
+    function giveUp() {
+      end(); closeWiz();
+      if (opts.onClose !== doLogout) opts.onClose(); else if (opts.resolveOnTrained) opts.resolveOnTrained("off");
+    }
+    function toPad() { end(); mouseSampleFlow(opts); }   // the pad's samples are not all on file (a reset elsewhere)
+    function watch() { if (S.ended) return; if (!card.isConnected) { end(); return; } if (locked && !signedOut) lockedNow(); }
+    S.watch = setInterval(watch, 500);
+
+    function setMode(m) { S.mode = m; card.setAttribute("data-wk", m); }
+    function toast(m) {
+      toastEl.textContent = m; toastEl.classList.add("on");
+      clearTimeout(S.toastT); S.toastT = setTimeout(function () { toastEl.classList.remove("on"); }, 1600);
+    }
+    function note(m) { msgEl.textContent = m || ""; msgEl.classList.toggle("on", !!m); }
+    function paintPips() {
+      var s = "";
+      for (var k = 0; k < needed; k++) s += "<i" + (k < S.i ? ' class="on"' : k === S.i && S.mode === "task" ? ' class="cur"' : "") + "></i>";
+      card.querySelector(".wk-pips").innerHTML = s;
+    }
+    function head(icon, text) {
+      gic.innerHTML = svg(icon); gnow.textContent = text; glist.innerHTML = ""; gtask.textContent = "";
+      goalBar.setAttribute("data-wk-cur", ""); count.textContent = ""; skip.style.display = "none";
+    }
+    function current() { for (var k = 0; k < S.goals.length; k++) { var g = S.goals[k]; if (!g.done && !g.skipped) return g; } return null; }
+    function doneN() { return S.goals.filter(function (g) { return g.done; }).length; }
+    function paintGoals() {
+      var c = current();
+      gnow.textContent = c ? c.text : doneN() ? t("Goals done. Keep working a few seconds more.") : "—";
+      glist.innerHTML = S.goals.map(function (g) {
+        return '<li class="' + (g.done ? "done" : g.skipped ? "skip" : g === c ? "cur" : "") + '" data-wk-id="' + esc(g.id) + '"><i>' + (g.done ? svg("check") : "") + "</i>" + esc(g.text) + "</li>";
+      }).join("");
+      goalBar.setAttribute("data-wk-cur", c ? c.id : "");
+      if (c !== S.cur) { S.cur = c; S.curAt = Date.now(); skip.style.display = "none"; }
+    }
+
+    // ---- the cover: what the session is, then Start (or Continue, from the first task not on file) ----
+    function cover() {
+      stopTask(); setMode("cover"); paintPips();
+      head("sliders", t("A short working session"));
+      stage.innerHTML = '<div class="wk-cover"><div class="wk-cc"><span class="wk-logo">' + svg("logo") + "</span><h3>" + h("A short working session") + "</h3><p>"
+        + h("Four everyday tasks: a shop, an inbox, an article and settings. Each one becomes a mouse sample. Work at your usual pace. Nothing is highlighted, so look and read as you normally would.")
+        + "</p><ol>" + WORK_TASKS.map(function (k, n) { var a = WORK_APPS[k]; return '<li class="' + (n < S.i ? "done" : "") + '">' + svg(n < S.i ? "check" : a.icon) + esc(a.name()) + "</li>"; }).join("") + "</ol>"
+        + (S.i ? '<p class="wk-cnote">' + h("Done so far: {n} of {N}.", { n: S.i, N: needed }) + "</p>" : "")
+        + "<p>" + h("Then your passkey confirms them, and your mouse model is built.") + "</p>"
+        + '<button type="button" class="wk-primary" data-wk-go>' + (S.i ? h("Continue") : h("Start")) + '</button><span class="wk-cnote">' + h("About five minutes · mouse only") + "</span></div></div>";
+      // The cover comes the moment the pad's last sample is saved, and a click the hand was already making on the pad
+      // (the test's robot made one) can land on its button: the first moment's clicks start nothing.
+      var shownAt = Date.now();
+      stage.querySelector("[data-wk-go]").addEventListener("click", function () { if (Date.now() - shownAt < WORK_COVER_MS) return; note(""); loadTask(); });
+    }
+
+    // ---- a task: its app, its goals, and the recorder, all fresh ----
+    function loadTask() {
+      if (S.ended) return;
+      stopTask();
+      if (S.i >= needed) { confirmStep(); return; }
+      // Chosen by the count on file (the server keeps no task names): after some samples expired, or an answer was lost
+      // on the way, an app can come twice and another not at all. Accepted (review of 2026-11-29): each is still a task
+      // of real work, and its sample its own movement.
+      var key = WORK_TASKS[S.i % WORK_TASKS.length], app = WORK_APPS[key];
+      S.seq += 1; S.lang = LANG; S.cur = null;
+      stage.innerHTML = ""; scroller.scrollTop = 0; scroller.scrollLeft = 0;
+      setMode("task");
+      card.setAttribute("data-wk-task", key); card.setAttribute("data-wk-seq", String(S.seq)); card.setAttribute("data-wk-n", String(S.i)); card.removeAttribute("data-wk-win"); card.removeAttribute("data-wk-ends");
+      var inst = app.build({ root: stage, layer: card, changed: checkGoals, toast: toast, on: on });
+      S.goals = inst.goals; S.extras = inst.extras || [];
+      S.goals.concat(S.extras).forEach(function (g) { g.done = false; g.skipped = false; });
+      gic.innerHTML = svg(app.icon); gtask.textContent = t("Task {n} of {N} · {name}", { n: S.i + 1, N: needed, name: app.name() });
+      // the session's own layer, as the pad's tracker on the page: the same steps and windows (mouse-features.js)
+      S.tracker = window.mouseFeatures.createMouseTracker(card);
+      S.active = true;
+      paintPips(); paintGoals(); tick();
+      S.iv = setInterval(tick, 400);
+    }
+    // The same task again, drawn anew (its order, prices and goals), and why.
+    function restart(why) { note(why); loadTask(); }
+    function windowsNow() { var F = window.mouseFeatures; return S.tracker ? F.stepsToWindows(F.eventsToSteps(S.tracker.getEvents())) || [] : []; }
+    function more() { S.goals.push(S.extras.shift()); paintGoals(); toast(t("One more goal for this sample")); }
+    // A sample once the goals are done (one at least; the others skipped) and the task holds a sample's windows. The goals
+    // done before that: one more goal. Every goal skipped: nothing of the task was verified, so it starts again.
+    function tick() {
+      if (S.ended || !S.active || S.sending) return;
+      if (!card.isConnected) { end(); return; }   // closed, or replaced by another window: stop recording
+      var w = windowsNow();
+      card.setAttribute("data-wk-w", String(w.length));
+      count.textContent = t("this sample: goals {g}/{G} · movement {w}/{m} windows", { g: doneN(), G: S.goals.length, w: Math.min(w.length, per), m: per });
+      if (S.cur && Date.now() - S.curAt > WORK_SKIP_MS) skip.style.display = "inline-block";
+      if (current()) return;
+      if (!doneN()) { if (S.extras.length) more(); else restart(t("Every goal was skipped. The task starts again with new goals.")); return; }
+      if (w.length >= per) { send(w); return; }
+      if (S.extras.length) more();
+    }
+    function checkGoals() {
+      if (!S.active || S.sending) return;
+      var any = false;
+      S.goals.forEach(function (g) { if (!g.done && !g.skipped && g.check()) { g.done = true; any = true; } });
+      if (any) { paintGoals(); note(""); goalBar.classList.remove("flash"); void goalBar.offsetWidth; goalBar.classList.add("flash"); }
+      tick();
+    }
+    // `k` windows taken evenly across the whole task, its first and its last among them (not only its first k)
+    function spread(w, k) {
+      if (w.length <= k) return w.slice(0, k);
+      var out = [], step = (w.length - 1) / (k - 1);
+      for (var j = 0; j < k; j++) out.push(w[Math.round(j * step)]);
+      return out;
+    }
+    // One sample, source "work". The server refuses one as it refuses a pad sample, in words guard-ar.js has:
+    //   "Move between the targets at your natural speed — this movement is too uniform to learn from."
+    //   "This movement is already in one of your samples. Keep moving for a new sample."
+    async function send(w) {
+      S.sending = true; S.active = false;
+      if (S.iv) clearInterval(S.iv);
+      S.iv = null;
+      if (S.tracker) S.tracker.stop();
+      card.setAttribute("data-wk-win", String(w.length)); card.setAttribute("data-wk-ends", wkHash(w[0]) + "," + wkHash(w[w.length - 1]));
+      loadT.textContent = t("Saving sample {n}…", { n: S.i + 1 }); load.classList.add("on");
+      var r = null;
+      try { r = await reqJson(EP.mouseEnroll, "POST", { windows: spread(w, per), source: "work" }); } catch (e) { r = null; }
+      if (S.ended) return;
+      load.classList.remove("on");
+      S.sending = false;
+      var d = (r && r.d) || {};
+      if (!r) { restart(t("Continuum could not be reached. The task starts again.")); return; }
+      if (r.status === 423) { lockedNow(); return; }
+      if (r.status === 409 && d.error === "mouse_disabled") { giveUp(); mouseTurnedOff(); return; }
+      if (r.status === 409 && d.error === "already_enrolled") { end(); if (opts.onAlreadyEnrolled) opts.onAlreadyEnrolled(); else if (opts.resolveOnTrained) opts.resolveOnTrained(null); return; }
+      // the last one was sent from another window: the passkey next, or (phase "training") the build already
+      if (r.status === 409 && d.error === "work_full") { if (d.phase === "training") building(); else confirmStep(); return; }
+      if (r.status === 409 && d.error === "work_not_open") { toPad(); return; }
+      if (!r.ok) { restart(t("{why} — this task starts again with new content.", { why: t(d.error || "This sample was not accepted") })); return; }
+      var wk = d.work || {};
+      S.i = Math.max(S.i + 1, Math.min(needed, Number(wk.added) || 0)); mouseWork = { added: Math.min(S.i, needed), needed: needed };
+      if (obState && !obState.mouse) obState.mousePhase = d.phase === "confirm" || S.i >= needed ? "confirm" : "work";
+      paintPips(); toast(t("Sample saved"));
+      var last = d.phase === "confirm" || S.i >= needed;
+      S.nextT = setTimeout(function () { if (!S.ended) { if (last) confirmStep(); else loadTask(); } }, WORK_NEXT_MS);
+    }
+
+    // ---- the end: the passkey confirms the samples, then the model is built ----
+    function confirmStep(errText) {
+      stopTask(); setMode("confirm");
+      S.i = needed; mouseWork = { added: needed, needed: needed };
+      if (obState && !obState.mouse) obState.mousePhase = "confirm";
+      paintPips(); head("check", t("Your samples are ready"));
+      stage.innerHTML = '<div class="wk-cover"><div class="wk-cc"><span class="wk-okic">' + svg("check") + "</span><h3>" + h("Your samples are ready") + "</h3><p>" + h(WORK_CONFIRM_ENROL) + "</p>"
+        + '<div class="wk-cbtns"><button type="button" class="wk-primary" data-wk-confirm>' + h("Confirm with passkey") + "</button>"
+        + (opts.dismissLabel ? '<button type="button" class="wk-ghostb" data-wk-later>' + h("Later") + "</button>" : "") + '</div><div class="e"></div></div></div>';
+      var btn = stage.querySelector("[data-wk-confirm]"), e = stage.querySelector(".e"), lt = stage.querySelector("[data-wk-later]");
+      if (errText) { e.textContent = errText; e.style.display = "block"; }
+      if (lt) lt.addEventListener("click", close);
+      btn.addEventListener("click", async function () {
+        btn.disabled = true; S.confirming = true;
+        var r = await confirmTopUp("mouse", e);
+        S.confirming = false;
+        if (S.ended || !btn.isConnected) return;
+        btn.disabled = false;
+        if (!r) return;   // the passkey was not given: e says why, and the samples go on waiting
+        var d = r.d || {};
+        if (r.status === 423) { lockedNow(); return; }
+        if (r.ok && d.training) { building(); return; }
+        // they waited longer than an hour and were removed: the tasks again, from the first one not on file
+        if (r.status === 409 && d.error === "topup_incomplete" && d.phase === "work") {
+          S.i = Math.max(0, Math.min(needed, Number(d.work && d.work.added) || 0)); mouseWork = { added: S.i, needed: needed };
+          if (obState) obState.mousePhase = "work";
+          cover(); note(t(WORK_GONE));
+          return;
+        }
+        if (r.status === 409 && d.phase === "pad") { toPad(); return; }
+        e.textContent = t(d.note || d.error || "Verification failed"); e.style.display = "block";
+      });
+    }
+    function building() {
+      stopTask();
+      S.building = true; S.i = needed; setMode("building"); paintPips();
+      if (obState && !obState.mouse) obState.mousePhase = "training";
+      head("check", t("Building your mouse model…"));
+      setMouseRow("col", "building your model…", { busy: true, prog: 1 });
+      stage.innerHTML = '<div class="wk-cover"><div class="wk-cc"><span class="wizspin"></span><h3>' + h("Building your mouse model…") + "</h3><p>"
+        + h("Training on your samples, usually under a minute. You can leave this open.") + '</p><div class="e"></div></div></div>';
+      var e = stage.querySelector(".e"), title = stage.querySelector("h3"), since = Date.now();
+      (async function poll() {
+        if (S.ended) return;
+        var d = {};
+        try { var s = await reqJson(EP.mouseStatus); d = (s && s.d) || {}; } catch (x) {}
+        if (S.ended) return;
+        if (d.enrolled && !d.training) { built(d); return; }
+        // the build failed: the passkey given again queues it again (ca-service confirmTopUp)
+        if (!d.training && d.trainingError) { S.building = false; confirmStep(t("Building your model failed ({why})", { why: d.trainingError })); return; }
+        // the samples are not all in after all (a reset elsewhere, say): back to where the server says the enrolment is
+        if (!d.training && !d.enrolled && (d.phase === "pad" || d.phase === "work" || d.phase === "confirm")) {
+          S.building = false;
+          if (d.phase === "pad") toPad();
+          else if (d.phase === "confirm") confirmStep();
+          else { S.i = Math.max(0, Math.min(needed, Number(d.workAdded) || 0)); mouseWork = { added: S.i, needed: needed }; if (obState) obState.mousePhase = "work"; cover(); }
+          return;
+        }
+        var waited = Date.now() - since;
+        if (waited >= MOUSE_TRAIN_GIVE_UP_MS) {
+          // never a spinner for ever: the job stays queued on the server, and the panel follows it
+          e.textContent = t("Your model is still being built. You can close this: nothing is lost, and mouse protection starts once it is ready."); e.style.display = "block";
+          var go = el("button", "wk-primary", t("Continue")); go.type = "button"; e.parentNode.appendChild(go);
+          // the onboarding goes on with the model still "training" (never taken for built: runOnboarding)
+          go.addEventListener("click", function () { end(); if (opts.onClose === doLogout) { if (opts.resolveOnTrained) opts.resolveOnTrained("training"); } else opts.onClose(); });
+          return;
+        }
+        if (waited >= MOUSE_TRAIN_SLOW_MS) title.textContent = t("Building your mouse model…") + " " + t("(taking longer than usual)");
+        S.pollT = setTimeout(poll, MOUSE_TRAIN_POLL_MS);
+      })();
+    }
+    function built(d) {
+      S.building = false;
+      end();
+      if (obState) { obState.mouse = true; obState.mousePhase = "enrolled"; }
+      markBoundary(); restartStream();   // the movement the model was built from is not judged by it
+      if (mouseOn) setMouseRow("ok", "watching"); else if (cfg.mouse !== "off") setMouseRow("mut", "off");
+      if (opts.onEnrolled) opts.onEnrolled();
+      var cbs = mouseEnrolledCbs; mouseEnrolledCbs = [];
+      cbs.forEach(function (cb) { try { cb(); } catch (x) {} });
+      if (opts.resolveOnTrained) opts.resolveOnTrained(d);
+    }
+    // The language changed while the session is on screen (the organisation's console): the task begins again in it.
+    function relang() {
+      if (S.ended || S.lang === LANG) return;
+      S.lang = LANG;
+      if (S.mode === "task" && !S.sending) { loadTask(); toast(t("Task restarted in English")); }
+      else if (S.mode === "cover") cover();
+      else if (S.mode === "confirm" && !S.confirming) confirmStep();
+    }
+
+    skip.addEventListener("click", function () {
+      var g = current();
+      if (!g || !S.active) return;
+      g.skipped = true;
+      if (S.extras.length) S.goals.push(S.extras.shift());   // replaced by another goal
+      paintGoals(); tick();
+    });
+    if (later) later.addEventListener("click", close);
+    if (reset) reset.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      resetProfile("mouse", errEl, function () { end(); mouseWasReset(); mouseSamples(); });
+    });
+    if (at.building) building(); else if (at.confirm || S.i >= needed) confirmStep(); else cover();
+    if (at.note) note(at.note);
+  }
+
   // Step 1 — passkey registration
   function wizPasskey() {
     return new Promise(function (resolve) {
@@ -1908,12 +2914,15 @@
   // another popup also kept its page-wide tracker and its timer, and went on saving samples in the background.
   var endSampleFlow = null;
   function mouseSampleFlow(opts) {
-    // opts: { title, intro, stepBar, onClose, dismissLabel, allowReset, onEnrolled, resolveOnTrained(result), onAlreadyEnrolled,
+    // opts: { title, intro, introWork (the intro when the work session follows the pad), stepBar, onClose, dismissLabel,
+    //         allowReset, onEnrolled, resolveOnTrained(result), onAlreadyEnrolled,
     //         topUp (the grant: more samples for a trained profile), onTopUpGone,
-    //         onPadDone(d): the pad's share of a first enrolment is on file and the rest comes from ordinary use }
+    //         onPadDone(d): the pad's share of a first enrolment is on file and the rest comes from ordinary use,
+    //         note: said on the work session's cover (why it is there again) }
     if (endSampleFlow) endSampleFlow();
-    // st.use: half of the enrolment comes from ordinary use, so `required` is the pad's share (the server says both)
-    var st = { onFile: 0, required: MOUSE_SAMPLES_REQUIRED, perSample: MOUSE_SAMPLE_WINDOWS, enrolled: false, use: false };
+    // st.half: what follows the pad in a first enrolment (the server says), so `required` is the pad's share: "work" (the
+    // work session, 2026-11-29), "use" (ordinary use, 2026-11-27), or "" (a server that takes all eight on the pad)
+    var st = { onFile: 0, required: MOUSE_SAMPLES_REQUIRED, perSample: MOUSE_SAMPLE_WINDOWS, enrolled: false, half: "" };
     var tracker = null, tasks = null, iv = null, saving = false, addedNow = 0, building = false, pollT = null, note = "", ended = false;
     function end() {
       ended = true; stop(); clearTimeout(pollT);
@@ -1930,6 +2939,14 @@
       end();
       beginMouseUse(d);
       if (opts.onPadDone) opts.onPadDone(d || {}); else if (opts.resolveOnTrained) opts.resolveOnTrained(null);
+    }
+    // The pad's share is on file and the work session follows (2026-11-29), at its first task not on file, or at the
+    // passkey when its samples all wait already, or at the build when they are in (phase "training": the phase decides,
+    // not the counts). The same window goes on, now as large as the page.
+    function workNext(d) {
+      end();
+      var w = (d && d.work) || {}, ph = (d && d.phase) || "";
+      mouseWorkFlow(opts, { added: Number(w.added) || 0, needed: Number(w.needed) || 4, per: st.perSample, confirm: ph === "confirm", building: ph === "training", note: opts.note || "" });
     }
     function pips() {
       var h = "";
@@ -1976,7 +2993,7 @@
     function render() {
       openWiz((opts.stepBar || "") + '<div class="wizload" id="mwl"><span class="wizspin"></span><span id="mwlt">' + h("Saving sample…") + "</span></div>"
         // one row above the pad and one below it, so the pad has the height of the window (the CSS, ".card.wide")
-        + '<div class="mtop"><div class="mtt"><div class="t">' + opts.title + '</div><div class="d">' + opts.intro + "</div></div>"
+        + '<div class="mtop"><div class="mtt"><div class="t">' + opts.title + '</div><div class="d">' + (st.half === "work" && opts.introWork ? opts.introWork : opts.intro) + "</div></div>"
         + '<div class="msamp"><div class="mhead" id="mhead">' + esc(headline()) + '</div><div class="mpips">' + pips() + "</div>"
         + '<div class="msub" id="msub">' + esc(subline()) + "</div></div></div>"
         + '<div class="pad" id="cpad"' + (opts.topUp ? ' data-topup="mouse"' : "") + '></div><div class="bar"><i id="mbar"></i></div>'
@@ -2019,7 +3036,7 @@
       async function save(windows) {
         saving = true; e.style.display = "none";
         var last = st.onFile + 1 >= st.required;
-        loadT.textContent = last && !st.enrolled && !st.use ? t("Saving sample {n} and building your model…", { n: st.onFile + 1 }) : t("Saving sample {n}…", { n: st.onFile + 1 });
+        loadT.textContent = last && !st.enrolled && !st.half ? t("Saving sample {n} and building your model…", { n: st.onFile + 1 }) : t("Saving sample {n}…", { n: st.onFile + 1 });
         load.classList.add("on");
         // a top-up: the gateway's grant goes with the sample (the demo app's backend adds its own)
         var r = await reqJson(EP.mouseEnroll, "POST", opts.topUp && opts.topUp.token ? { windows: windows, topUpToken: opts.topUp.token } : { windows: windows });
@@ -2039,8 +3056,15 @@
         if (opts.topUp && r.status === 423) { close(); return; }
         // The top-up had its samples already (its last one sent from another window): nothing more is stored.
         if (opts.topUp && r.status === 409 && r.d && r.d.error === "topup_full") { st.onFile = st.required; renderConfirm(); return; }
-        // The pad's share was on file already (its last sample sent from another window): the rest is ordinary use.
-        if (!opts.topUp && r.status === 409 && r.d && r.d.error === "pad_full") { padDone(r.d); return; }
+        // The pad's share was on file already (its last sample sent from another window): the rest is the work session, or
+        // ordinary use.
+        // Its phase "training": the samples are in and the model is being built, so no pad and no session: the build.
+        if (!opts.topUp && r.status === 409 && r.d && r.d.error === "pad_full") {
+          if (r.d.secondHalf === "work" || r.d.phase === "work" || st.half === "work") workNext(r.d);
+          else if (r.d.phase === "training") waitForModel();
+          else padDone(r.d);
+          return;
+        }
         // The organisation turned the mouse off meanwhile (its console): the pad closes and the panel says so.
         if (r.status === 409 && r.d && r.d.error === "mouse_disabled") { close(); mouseTurnedOff(); return; }
         if (!r.ok) {
@@ -2054,7 +3078,8 @@
         if (opts.topUp) st.onFile = Math.min(st.required, Number(r.d && r.d.topUp && r.d.topUp.added) || (st.onFile + 1));
         else st.onFile = Math.min(st.required, Math.floor(total / st.perSample)) || (st.onFile + 1);
         if (r.d && r.d.trained) { if (!st.enrolled && opts.onEnrolled) opts.onEnrolled(); st.enrolled = true; }
-        if (!opts.topUp && r.d && r.d.phase === "use") { padDone(r.d); return; }   // the pad's last sample
+        if (!opts.topUp && r.d && r.d.phase === "work") { workNext(r.d); return; }   // the pad's last sample: the work session next
+        if (!opts.topUp && r.d && r.d.phase === "use") { padDone(r.d); return; }   // the pad's last sample (ordinary use next)
         if (r.d && r.d.training) { waitForModel(); return; }
         if (st.enrolled && !opts.topUp) { finish(r.d); return; }
         if (opts.topUp && st.onFile >= st.required) { renderConfirm(); return; }   // the last one: the passkey next
@@ -2117,13 +3142,22 @@
         var s = await reqJson(EP.mouseStatus); var d = (s && s.d) || {};
         if (d.samplesRequired) st.required = d.samplesRequired;
         if (d.sampleWindows) st.perSample = d.sampleWindows;
-        st.use = Number(d.useNeeded) > 0;
-        if (st.use && d.padSamples != null) st.required = Number(d.padSamples);
+        st.half = d.secondHalf === "work" || d.phase === "work" ? "work" : Number(d.useNeeded) > 0 ? "use" : "";
+        if (st.half) mouseHalf = st.half;
+        if (st.half && d.padSamples != null) st.required = Number(d.padSamples);
         st.onFile = Math.min(st.required, Number(d.samplesOnFile != null ? d.samplesOnFile : Math.floor((d.totalWindows || 0) / st.perSample)));
         st.enrolled = !!d.enrolled;
         building = !!d.training;
+        // The pad's share is on file already and the work session follows: it opens where it was left (a reload, the
+        // extension's enrolment page, the panel's "+"), at the passkey when its samples all wait, or at the build when
+        // they are in (phase "training", a build that failed too: the passkey given again queues it again).
+        if (!opts.topUp && st.half === "work" && !st.enrolled && (building || d.phase === "work" || d.phase === "confirm" || d.phase === "training")) {
+          if (ended) return;
+          workNext({ phase: building || d.phase === "training" ? "training" : d.phase, work: { added: d.workAdded, needed: d.workNeeded } });
+          return;
+        }
         // The pad's share is on file already: nothing to do on the pad.
-        if (!opts.topUp && st.use && !st.enrolled && (d.phase === "use" || d.phase === "confirm")) {
+        if (!opts.topUp && st.half === "use" && !st.enrolled && (d.phase === "use" || d.phase === "confirm")) {
           if (ended) return;
           padDone({ phase: d.phase, use: { added: d.useAdded, needed: d.useNeeded, pendingWindows: d.usePendingWindows, sampleWindows: d.sampleWindows } });
           return;
@@ -2145,11 +3179,14 @@
       mouseSampleFlow({
         title: h("Teach your mouse motion"),
         intro: h("Do each small task at your natural speed, as you would when using the site: click, select text, drag. Each <b>sample</b> saves itself after a few tasks. After the last one Continuum learns the rest from your normal use of the site, then asks for your passkey once and builds your mouse model. Until then the mouse channel does not judge you."),
+        introWork: h("Do each small task at your natural speed, as you would when using the site: click, select text, drag. Each <b>sample</b> saves itself after a few tasks. After the last one comes a short work session of four everyday tasks, then your passkey confirms the samples and your mouse model is built. Until then the mouse channel does not judge you."),
         stepBar: optional ? "" : wizStepBar(2, 3, 2),
         onClose: optional ? function () { closeWiz(); resolve(false); } : doLogout,
         dismissLabel: optional ? h("Continue later") : null,
         allowReset: false,
-        resolveOnTrained: function () { resolve(); },
+        // "training": the work session's model still being built when its window was left; "off": the organisation turned
+        // the mouse off meanwhile. Neither is a model.
+        resolveOnTrained: function (d) { resolve(d === "training" || d === "off" ? d : undefined); },
         onAlreadyEnrolled: function () { resolve(); },
         // "learning": the pad's share is on file and the rest comes from ordinary use. Asked for from the switch (lazy),
         // the user is told so here; in the onboarding the last screen says it (runOnboarding).
@@ -2173,11 +3210,19 @@
     try {
       var ms = await reqJson(EP.mouseStatus); ob.mouse = !!(ms.d && ms.d.enrolled);
       if (ms.d && ms.d.phase) { ob.mousePhase = ms.d.phase; ob.mouseUse = { added: ms.d.useAdded, needed: ms.d.useNeeded }; }
+      // what follows the pad (2026-11-29): the work session ("work"), whose samples are counted apart, or ordinary use
+      if (ms.d && ms.d.secondHalf) mouseHalf = String(ms.d.secondHalf);
+      if (ms.d && ms.d.workNeeded != null) mouseWork = { added: Number(ms.d.workAdded) || 0, needed: Number(ms.d.workNeeded) || 4 };
     } catch (e) {}
     return ob;
   }
 
+  // While it is on screen a page's call to open the mouse enrolment's window waits (obRunning, openMousePending).
   async function runOnboarding(ob) {
+    obRunning = true;
+    try { await onboardingSteps(ob); } finally { obRunning = false; }
+  }
+  async function onboardingSteps(ob) {
     dropCarry();   // a page that enrols starts its mouse buffer from nothing (the pad's movement is the samples')
     if (!ob.passkey) { await wizPasskey(); ob.passkey = true; }
     // Lazy strategy: only the passkey (step-up anchor) is enrolled up-front; each
@@ -2187,11 +3232,18 @@
       if (cfg.keystroke !== "off" && ob.keystrokeTraining && !ob.keystroke) watchKsBuild();
       else if (cfg.keystroke !== "off" && !ob.keystroke) { await wizKeystroke(); ob.keystroke = true; }
       // The pad only while its samples are missing; the rest of a mouse enrolment is collected from ordinary use.
-      if (mousePadNeeded(ob)) { if ((await wizMouse()) !== "learning") ob.mouse = true; }
+      // a model only when there is one: "learning" (ordinary use next), "training" (still being built) and "off" are not
+      if (mousePadNeeded(ob)) {
+        var mres = await wizMouse();
+        if (mres === "training") ob.mousePhase = "training";
+        else if (mres !== "learning" && mres !== "off") ob.mouse = true;
+      }
     }
     // brief "all set" then close
     var endText = mouseLearning()
       ? h("Continuum is now protecting this session. Your mouse model is still learning from your normal use of the site: carry on as usual, and confirm with your passkey when it asks, once.")
+      // the work session's model still being built when the window was left (its build took unusually long)
+      : mouseUse && mouseUse.kind === "enrol" && mouseUse.building ? h("Continuum is now protecting this session. Your mouse model is being built: mouse protection starts by itself once it is ready.")
       : ksBuilding ? h("Your typing model is being built (about a minute). Carry on: typing protection starts by itself once it is ready.")
       : h("Continuum is now protecting this session. It will quietly confirm it's you as you use the app.");
     openWiz('<div class="hero"><div class="orb ok">' + svg("check") + '</div></div><div class="t">' + h("You're verified") + '</div><div class="d">' + endText + '</div><button class="b" id="cd">' + h("Continue") + "</button>", closeWiz, "center");
@@ -2327,10 +3379,12 @@
   // until then every extra sample rebuilt the profile, with no passkey). Since 2026-11-25 the panel offers a top-up
   // beside the reset, both behind the passkey, as it does for typing.
   function reinforceMouse() {
-    if (!window.mouseFeatures) return;
+    if (!window.mouseFeatures || cfg.mouse === "off") return;   // off for the site: nothing to open (its "+" is not shown)
     (async function () {
       var d = {};
       try { var s = await reqJson(EP.mouseStatus); d = (s && s.d) || {}; } catch (e) {}
+      if (d.secondHalf) mouseHalf = String(d.secondHalf);
+      // the work session still to do (2026-11-29): mouseSamples opens it where it was left (mouseSampleFlow)
       if (d.enrolled && !d.training) {
         // a top-up is collecting from ordinary use, or its samples wait: its own window
         if (d.topUpOpen || (mouseUse && mouseUse.kind === "topup")) {
@@ -2383,10 +3437,13 @@
       onTopUpGone: function () { renderMouseTrained({}, t(TOPUP_GONE)); },
     });
   }
-  function mouseSamples() {
+  // note: said on the work session's cover, when the session is there again (its samples waited too long)
+  function mouseSamples(note) {
     mouseSampleFlow({
       title: h("Mouse samples"),
       intro: h("Do each small task at your natural speed: click, select text, drag. Each <b>sample</b> saves itself after a few tasks. After the last one Continuum learns the rest from your normal use of the site, then asks for your passkey once and builds your mouse model."),
+      introWork: h("Do each small task at your natural speed: click, select text, drag. Each <b>sample</b> saves itself after a few tasks. After the last one comes a short work session of four everyday tasks, then your passkey confirms the samples and your mouse model is built."),
+      note: typeof note === "string" ? note : "",
       onClose: closeWiz,
       dismissLabel: h("Done"),
       allowReset: true,
@@ -2831,7 +3888,10 @@
       try {
         var done = await wizMouse(true);
         if (done === false) return; // dismissed — leave the toggle off
-        closeWiz(); if (done !== "learning") obState.mouse = true; setMouse(true);
+        closeWiz();
+        if (done === "off") return;   // the organisation turned the mouse off meanwhile (mouseTurnedOff)
+        if (done !== "learning" && done !== "training") obState.mouse = true;
+        setMouse(true);
       } finally { lazyEnrolling = false; }
       return;
     }
@@ -2900,7 +3960,7 @@
     if (!started) return carryIn;   // left before its guard started: what it was given, as it was
     var who = signedInId();
     if (!mouseOn || !mouseTimer || !mouseTracker || !window.mouseFeatures || locked || signedOut || cfg.mouse === "off" || who == null) return null;
-    if (endSampleFlow || topUpWas.mouse || (wizEl && wizEl.querySelector("#cpad"))) return null;
+    if (endSampleFlow || topUpWas.mouse || (wizEl && wizEl.querySelector("#cpad, #cwork"))) return null;
     var steps = mouseSteps();
     if (!steps.length) return null;
     var evs = mouseTracker.getEvents(), origin = performance.timeOrigin || Date.now() - performance.now();
@@ -3012,6 +4072,14 @@
         if (!mouseUse || mouseUse.kind !== "enrol") mouseUse = useFrom({ added: 4, needed: 4 }, "enrol", true);
         if (!mouseUse.building) { mouseUse.building = true; watchMouseBuild(); }
         drawMouseUse(); return;
+      }
+      // The pad's samples are on file and the work session is still to do (2026-11-29): nothing is collected from the
+      // checks, so they stop, and the row opens the session.
+      if (d && d.enrolled === false && d.phase === "work") {
+        if (mouseUse && mouseUse.kind === "enrol") mouseUse = null;
+        mouseHalf = "work";
+        if (obState) obState.mousePhase = "work";
+        stopMouse(); mouseOn = false; updateToggle(); drawMouseUse(); showWorkRow(); return;
       }
       if (d && d.enrolled === false) {
         if (mouseUse && mouseUse.kind === "enrol") { mouseUse = null; if (obState) obState.mousePhase = "pad"; }   // reset elsewhere
@@ -3140,13 +4208,22 @@
     startMouseChannel();
     started = true; ready = true; readyCbs.forEach(function (cb) { try { cb(); } catch (e) {} }); readyCbs = [];
     watchSettings();
+    openMousePending();   // a page asked for the mouse enrolment's window while the passkey or the onboarding came first
   }
   function startMouseChannel() {
     if (cfg.mouse !== "off" && window.mouseFeatures) {
       if (!mouseTracker) mouseTracker = window.mouseFeatures.createMouseTracker(document.documentElement);
+      // The pad's samples are on file and the work session is still to do (2026-11-29): no check is of use before the
+      // model, and nothing is collected from them, so none is sent; the row says the enrolment goes on and opens it.
+      if (obState && !obState.mouse && obState.mousePhase === "work") {
+        mouseHalf = "work";
+        stopMouse(); mouseOn = false; updateToggle(); showWorkRow();
+        return;
+      }
       // The pad's samples are on file and the rest is being collected from ordinary use (or waits for the passkey):
-      // the checks go on, and the card says where it stands, on every page.
-      if (mouseLearning() && !mouseUse) mouseUse = useFrom(obState.mouseUse, "enrol", obState.mousePhase === "confirm");
+      // the checks go on, and the card says where it stands, on every page. Waiting samples may be a work session's: the
+      // status says which (learnMouse), for the words that ask for the passkey.
+      if (mouseLearning() && !mouseUse) { mouseUse = useFrom(obState.mouseUse, "enrol", obState.mousePhase === "confirm"); if (obState.mousePhase === "confirm" && !mouseHalf) learnMouse(); }
       // The samples are confirmed and the model is being built (the page was opened meanwhile): wait for it.
       if (obState && !obState.mouse && obState.mousePhase === "training" && !mouseUse) {
         mouseUse = useFrom({ added: 4, needed: 4 }, "enrol", true); mouseUse.building = true;
@@ -3170,6 +4247,7 @@
     stopMouse();
     abortUseSample();
     mouseUse = null; clearTimeout(useBuildT); mouseEnrolledCbs = []; if (museEl) museEl.style.display = "none";
+    mouseHalf = ""; mouseWork = { added: 0, needed: 4 };   // the next user's enrolment says its own
     markKsBoundary(); ksBufferAnew(); contribEndIdx = 0; sampleProbe.forWindows = -1; sampleProbe.eligible = false;
     markBoundary(); restartStream();   // another user: nothing of this one's movement or typing goes on
     checkInFlight = false; locked = false; ready = false; lastKsPct = null; lastMousePct = null;
@@ -3239,6 +4317,8 @@
       lockedAtLoad = !!(ls.ok && ls.d && ls.d.locked);
       await loadConfig(); // now authed
       obState = ob;
+      // the work session still to do: how many of its samples are on file (the onboarding answer does not say)
+      if (ob && !ob.mouse && ob.mousePhase === "work" && cfg.mouse !== "off") await learnMouse();
       if (ob && ob.keystrokeTraining && !ob.keystroke) watchKsBuild();
       // Locked: the passkey before anything else, then any missing enrolment (the server refuses enrolment on a
       // locked account too). Otherwise the person the lock is about could enrol their own typing or mouse for the owner.
@@ -3303,11 +4383,16 @@
       },
       // No contribute(): adaptive samples come only from the popup the user answers (removed 2026-10-05;
       // it let a page's own Save add samples silently).
-      // Where the mouse enrolment stands, for a page that explains it (the extension's enrolment page): "pad", "use"
-      // (the rest is being collected from ordinary use), "confirm" (it waits for the passkey), "training", "enrolled".
+      // Where the mouse enrolment stands, for a page that explains it (the extension's enrolment page): "pad", "work"
+      // (the work session is still to do, 2026-11-29; added and needed count its samples), "use" (the rest is being
+      // collected from ordinary use), "confirm" (it waits for the passkey), "training", "enrolled", or "off" (the
+      // organisation turned the mouse off for this site: nothing to enrol).
       mouseEnrolment: function () {
+        if (cfg.mouse === "off") return { phase: "off", added: null, needed: null };   // the organisation turned it off for this site
         var m = mouseUse && mouseUse.kind === "enrol" ? mouseUse : null;
-        return { phase: !obState ? null : obState.mouse ? "enrolled" : m && m.building ? "training" : obState.mousePhase || "pad", added: m ? m.added : null, needed: m ? m.needed : null };
+        var phase = !obState ? null : obState.mouse ? "enrolled" : m && m.building ? "training" : obState.mousePhase || "pad";
+        if (phase === "work") return { phase: phase, added: mouseWork.added, needed: mouseWork.needed };
+        return { phase: phase, added: m ? m.added : null, needed: m ? m.needed : null };
       },
       // Do samples of ordinary use wait for the passkey (a first enrolment's, or a top-up's)? Asked of the server:
       // a page the user did not move on has heard nothing of a top-up. Resolves to true or false.
@@ -3317,11 +4402,16 @@
           return d.enrolled ? !!d.topUpOpen && Number(d.topUpAdded) >= Number(d.topUpSamples || 4) : d.phase === "confirm";
         } catch (e) { return false; }
       },
-      // Opens the window of the samples that wait for the passkey (or of the model being built); onEnrolled fires once
-      // the model is built or rebuilt.
+      // Opens the window of the samples that wait for the passkey (or of the model being built, or since 2026-11-29 the
+      // work session still to do); onEnrolled fires once the model is built or rebuilt.
+      // The mouse off for the site: nothing opens (mouseEnrolment says "off"). The passkey first (a lock), the onboarding
+      // on screen, or a window of the enrolment open: it opens once they are over, never over them (2026-11-29: on a page
+      // locked at load the work session came up over the passkey prompt, and after it a second flow ended the onboarding's).
       confirmMouseSamples: function (onEnrolled) {
+        if (cfg.mouse === "off") return;   // nothing to enrol, so nothing to call back for
         if (typeof onEnrolled === "function") mouseEnrolledCbs.push(onEnrolled);
-        if (mouseUse) renderMouseLearning(); else reinforceMouse();   // the server is asked where things stand
+        if (locked || signedOut || obRunning || endSampleFlow || !started) { mouseOpenPending = true; return; }
+        openMouseEnrolment();   // the server is asked where things stand
       },
     };
     // Show the fixed "Continuum GUARD" panel on every page the SDK is on (bottom-right). It is usually there already

@@ -562,9 +562,11 @@ async function onboardingFor(uid, tenantKey) {
     else console.error(`[gateway] onboarding lookup for user ${uid} failed: HTTP ${r.status}`);
   } catch (e) { console.error(`[gateway] onboarding lookup for user ${uid} failed: ${e.message}`); }
   // keystrokeTraining: typing enrolment is complete and its model is being built from the queue.
-  // mousePhase (ca-service lib/mouse.js enrolPhase, 2026-11-27): "pad" while the pad's samples are missing, "use" while
-  // the rest is collected from the user's ordinary use, "confirm" once those samples wait for the passkey, then
-  // "training" and "enrolled". A client asks for the pad only in the first, and for the passkey in the third.
+  // mousePhase (ca-service lib/mouse.js enrolPhase, 2026-11-27): "pad" while the pad's samples are missing, then the
+  // second half: "work" while the work session's tasks give its samples (the default since 2026-11-29) or "use" while
+  // they are collected from the user's ordinary use (MOUSE_ENROL_FROM=use), "confirm" once those samples wait for the
+  // passkey, then "training" and "enrolled". A client asks for the pad in the first, for the tasks in "work", and for
+  // the passkey in "confirm".
   return { passkey: pk, keystroke: !!ob.trained, keystrokeTraining: !!ob.keystrokeTraining, mouse: !!ob.mouseEnrolled,
     mousePhase: ob.mousePhase || (ob.mouseEnrolled ? "enrolled" : "pad"), mouseUse: ob.mouseUse || null };
 }
@@ -1352,7 +1354,9 @@ async function startTopUp(req, res, channel) {
   await storage.putCeremony(token, { kind: "topup", uid: req.uid, channel, left: TOPUP_MAX_SAMPLES, until: Date.now() + ttl }, ttl);
   res.json({ ok: true, topUpToken: token, expiresInMs: ttl, maxSamples: TOPUP_MAX_SAMPLES, ...(opened ? { open: true, topUp: opened.topUp || null } : {}) });
 }
-// An enrolment sample on its way to ca-service, for the SDK routes and the tenant API alike.
+// An enrolment sample on its way to ca-service, for the SDK routes and the tenant API alike. The rest of the body goes on
+// as the caller wrote it: `source: "work"` marks a sample of the work session, the second half of a first mouse
+// enrolment (2026-11-29), and ca-service decides whether and where to keep it (lib/mouse.js enrollMouse).
 async function enrol(req, res, channel) {
   const body = { ...(req.body || {}), userId: req.uid };
   const token = String(body.topUpToken || "");

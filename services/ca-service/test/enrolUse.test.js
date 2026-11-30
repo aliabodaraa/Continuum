@@ -15,6 +15,9 @@
 //   - a trained profile's top-up, opened with the caller's word, collects the same way from the checks the profile
 //     accepted, and the confirmation rebuilds the model from the newest eight; a suspicious check gives nothing
 //   - MOUSE_ENROL_USE_SAMPLES=0 keeps the enrolment of eight pad samples
+// Since 2026-11-29 the second half of a first enrolment comes from a work session in the browser unless
+// MOUSE_ENROL_FROM=use, so every server here runs with that setting; the work session has its own tests
+// (test/enrolWork.test.js). The top-up of a trained profile collects from ordinary use either way.
 // The same tests run on PostgreSQL, the backend of the live system, when TEST_DATABASE_URL names a throwaway server.
 // node --test
 const test = require("node:test");
@@ -84,7 +87,7 @@ const ago = (min) => new Date(Date.now() - min * 60000).toISOString().slice(0, 1
 async function start(extraEnv) {
   const port = await freePort(), url = `http://127.0.0.1:${port}`;
   const env = { ...process.env, PORT: String(port), STORAGE: process.env.STORAGE, DB_PATH, NODE_ENV: "test", LOG_FORMAT: "", TRAINING_POLL_MS: "200",
-    GATEWAY_JWKS_URI: `${stubUrl}/jwks.json`, MODEL_INFER_URL: stubUrl, MODEL_API_URL: stubUrl, ...extraEnv };
+    GATEWAY_JWKS_URI: `${stubUrl}/jwks.json`, MODEL_INFER_URL: stubUrl, MODEL_API_URL: stubUrl, MOUSE_ENROL_FROM: "use", ...extraEnv };
   const child = spawn(process.execPath, ["server.js"], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env });
   servers.push(child);
   child.stdout.on("data", (d) => { log += d; });
@@ -170,6 +173,8 @@ test("a first enrolment: the pad gives four samples and takes no more", async ()
   assert.equal(before.phase, "pad");
   assert.equal(before.padSamples, 4);
   assert.equal(before.useNeeded, 4);
+  assert.equal(before.secondHalf, "use", "MOUSE_ENROL_FROM=use: the second half is ordinary use");
+  assert.equal(before.workAdded, 0);
   for (let i = 0; i < 3; i++) {
     const r = await pad(sub, `${sub} pad ${i}`);
     assert.equal(r.status, 202, JSON.stringify(r.d));
@@ -189,11 +194,15 @@ test("a first enrolment: the pad gives four samples and takes no more", async ()
   assert.equal(last.status, 202, JSON.stringify(last.d));
   assert.equal(last.d.phase, "use", "the fourth pad sample starts the collection from ordinary use");
   assert.deepEqual(last.d.use, { added: 0, needed: 4, pendingWindows: 0, sampleWindows: 55 });
+  assert.equal(last.d.secondHalf, "use");
+  assert.equal(last.d.work, undefined);
+  assert.match(last.d.message, /ordinary use/);
   assert.ok(!last.d.training && !last.d.trained);
   const fifth = await pad(sub, `${sub} pad 4`);
   assert.equal(fifth.status, 409, JSON.stringify(fifth.d));
   assert.equal(fifth.d.error, "pad_full");
   assert.equal(fifth.d.phase, "use");
+  assert.match(fifth.d.note, /ordinary use/);
   assert.equal(await count("mouse_samples", sub), 4);
   await sleep(500);
   assert.equal(trainingsOf(sub).length, 0, "four pad samples build no model");

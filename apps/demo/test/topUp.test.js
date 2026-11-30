@@ -107,6 +107,9 @@ test("the mouse: the grant needs a passkey verified moments ago, stays in the se
   await b("POST", "/api/mouse/enroll", { windows: "w2" });
   const last2 = sent("/mouse/enroll").slice(-2).map((c) => c.body);
   assert.deepEqual(last2, [{ windows: "w1", topUpToken: "grant-mouse-1" }, { windows: "w2", topUpToken: "grant-mouse-1" }]);
+  // the work session's word goes on beside the grant (Continuum refuses such a sample for a trained profile itself)
+  await b("POST", "/api/mouse/enroll", { windows: "w3", source: "work" });
+  assert.deepEqual(sent("/mouse/enroll").slice(-1)[0].body, { windows: "w3", topUpToken: "grant-mouse-1", source: "work" });
 });
 
 test("typing: the same, and whatever the page writes as a grant is dropped", async () => {

@@ -12,9 +12,11 @@
 //     an hour, since its samples may come from ordinary use, test/enrolUse.test.js), and a lock drops the mouse samples
 //     that wait
 //   - a top-up sample passes the same checks as an enrolment sample
-// The mouse profiles here are enrolled as deployed since 2026-11-27: four pad samples, four samples of ordinary use
-// collected from the checks, the confirmation. The top-ups below send their samples with the caller's word, as a
-// client that makes them on the pad does; the top-up that collects from the checks is in test/enrolUse.test.js.
+// The mouse profiles here are enrolled as deployed from 2026-11-27 to 11-29: four pad samples, four samples of ordinary
+// use collected from the checks, the confirmation; so the server runs with MOUSE_ENROL_FROM=use (the work session that
+// replaced that second half has its own tests, test/enrolWork.test.js). The top-ups below send their samples with the
+// caller's word, as a client that makes them on the pad does; the top-up that collects from the checks is in
+// test/enrolUse.test.js.
 // The same tests run on PostgreSQL, the backend of the live system, when TEST_DATABASE_URL names a throwaway server
 // (scripts/ci-local.sh starts one), and on a SQLite file otherwise.
 // node --test
@@ -129,7 +131,7 @@ test.before(async () => {
   server = spawn(process.execPath, ["server.js"], {
     cwd: ROOT, stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, PORT: String(port), STORAGE: process.env.STORAGE, DB_PATH, NODE_ENV: "test", LOG_FORMAT: "", TRAINING_POLL_MS: "200",
-      GATEWAY_JWKS_URI: `${stubUrl}/jwks.json`, MODEL_INFER_URL: stubUrl, MODEL_API_URL: stubUrl,
+      GATEWAY_JWKS_URI: `${stubUrl}/jwks.json`, MODEL_INFER_URL: stubUrl, MODEL_API_URL: stubUrl, MOUSE_ENROL_FROM: "use",
       MOUSE_USE_MINUTES_PER_SAMPLE: "0" },   // the collection's pace off: these tests count windows exactly (enrolUse.test.js tests the pace)
   });
   server.stdout.on("data", (d) => { log += d; });

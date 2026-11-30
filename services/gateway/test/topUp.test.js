@@ -30,6 +30,8 @@ const stubServer = http.createServer((req, res) => {
     if (m) {
       const b = JSON.parse(body || "{}");
       stub.enrols.push({ channel: m[1], body: b });
+      // a sample of the work session before the pad's samples are on file (ca-service lib/mouse.js, 2026-11-29)
+      if (b.source === "work" && b.windows === "too early") return send(409, { ok: false, error: "work_not_open", phase: "pad", padSamples: 4, samplesOnFile: 2 });
       return b.refuse ? send(422, { ok: false, error: "not a sample" }) : send(202, { ok: true });
     }
     const c = /^\/v1\/(mouse|keystroke)\/topup\/confirm$/.exec(req.url);
@@ -127,6 +129,35 @@ test("SDK: a sample reaches ca-service without the word, whatever the caller wri
   assert.equal(last().channel, "keystroke");
   assert.equal("topUp" in last().body, false, "a made-up grant sets nothing");
   assert.equal("topUpToken" in last().body, false);
+});
+
+// The second half of a first mouse enrolment is a work session in the browser (2026-11-29): its samples go to the same
+// enrolment route with `source: "work"`, which ca-service reads. The word reaches it as the page wrote it, and the body
+// still cannot set topUp; ca-service's refusal of a sample sent too early goes back as it is.
+test("the work session: `source` reaches ca-service on the SDK routes and the tenant API, and topUp still comes only from a grant", async () => {
+  const s = await sdk("/v1/sdk/session", { siteKey: "pk_demo", externalId: "user-work" });
+  const t = s.d.token;
+  const r = await sdk("/v1/sdk/mouse/enroll", { windows: "w1", source: "work", topUp: true }, t);
+  assert.equal(r.status, 202, JSON.stringify(r.d));
+  assert.deepEqual(last(), { channel: "mouse", body: { windows: "w1", source: "work", userId: s.d.userId } }, "the word goes on, the caller's topUp does not");
+  const early = await sdk("/v1/sdk/mouse/enroll", { windows: "too early", source: "work" }, t);
+  assert.equal(early.status, 409, JSON.stringify(early.d));
+  assert.deepEqual(early.d, { ok: false, error: "work_not_open", phase: "pad", padSamples: 4, samplesOnFile: 2 }, "ca-service's answer as it is");
+  // with a grant (a top-up) the word goes on beside the gateway's own topUp; ca-service refuses such a sample itself
+  const g = await grant(t, "mouse");
+  await sdk("/v1/sdk/mouse/enroll", { windows: "w2", source: "work", topUpToken: g }, t);
+  assert.deepEqual(last().body, { windows: "w2", source: "work", userId: s.d.userId, topUp: true });
+
+  const sub = "backend-work";
+  const b = await server("/mouse/enroll", sub, { windows: "p1", source: "work", topUp: true, topUpToken: "made-up" });
+  assert.equal(b.status, 202, JSON.stringify(b.d));
+  assert.equal(last().body.source, "work");
+  assert.equal(last().body.windows, "p1");
+  assert.equal("topUp" in last().body, false, "the backend's own topUp is dropped, and a made-up grant sets nothing");
+  assert.equal("topUpToken" in last().body, false);
+  const backendEarly = await server("/mouse/enroll", sub, { windows: "too early", source: "work" });
+  assert.equal(backendEarly.status, 409, JSON.stringify(backendEarly.d));
+  assert.equal(backendEarly.d.error, "work_not_open");
 });
 
 test("SDK: the grant needs a passkey verified moments before, and its step-up token is spent on it", async () => {
@@ -269,6 +300,12 @@ test("the onboarding answer passes on where the mouse enrolment stands", async (
     assert.equal(ob.mouse, false);
     assert.equal(ob.mousePhase, "use");
     assert.deepEqual(ob.mouseUse, { added: 1, needed: 4 });
+    // the work session (2026-11-29): its phase and its count go on as ca-service says them
+    stub.onboarding = { trained: true, mouseEnrolled: false, mousePhase: "work", mouseUse: { added: 2, needed: 4 } };
+    ob = await at("user-phase");
+    assert.equal(ob.mouse, false);
+    assert.equal(ob.mousePhase, "work");
+    assert.deepEqual(ob.mouseUse, { added: 2, needed: 4 });
     stub.onboarding = { trained: true, mouseEnrolled: true, mousePhase: "enrolled", mouseUse: { added: 0, needed: 4 } };
     ob = await at("user-phase");
     assert.equal(ob.mouse, true);

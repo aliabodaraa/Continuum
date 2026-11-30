@@ -229,20 +229,29 @@ option — a rise in these is either an outage or someone arranging one.
   Each profile stores both percentile tables (`loso_percentiles`, `enrol_percentiles`) and its
   `decision_version`; an older profile is rebuilt, never scored with this vote. Every scored
   check is logged in `mouse_decisions`.
-- **Enrolment:** 8 samples × 55 windows = 440; step-size spread ≥ 5 px per sample. Since 2026-11-27 four
-  come from the enrolment pad (each saves itself when complete; the clients show "Sample k of 4") and four
-  from the user's ordinary use in the same session: a profile from one pad sitting turned its own user down
-  at every check, and one with half of its samples from ordinary use did not (docs/MOUSE_MODALITY.md,
-  artifacts/phase7/onesit_*). After the pad ca-service collects the windows of the user's checks, which no
-  model can score yet (each distinct window once, a sample every 55; each client's first check of the
-  collection is only remembered, since it carries the page's movement from before; since 2026-11-29 the windows are
-  taken at a pace, one sample's worth in three minutes at most, so the four cover at least about twelve minutes of
-  ordinary use); the four wait outside the profile,
-  an hour at most, and the gateway's confirmation, with the step-up token of a passkey, moves them in and
-  queues the model. A lock drops what was collected. `MOUSE_ENROL_USE_SAMPLES=0` restores eight pad samples.
+- **Enrolment:** 8 samples × 55 windows = 440; step-size spread ≥ 5 px per sample. Four come from the enrolment pad
+  (each saves itself when complete; the clients show "Sample k of 4"). Since 2026-11-30 (`MOUSE_ENROL_FROM=work`, the
+  default) the other four come from a **work session** in the same sitting, right after the pad: the SDK's enrolment
+  window grows to the page and gives four everyday tasks, one sample each (a shop, a mail inbox, a news article,
+  account settings; `sdk/guard.js` `mouseWorkFlow`). Nothing is highlighted, every goal is verified from the app's
+  state, orders and goals are drawn anew each run, and the tasks follow the panel's language (Arabic right to left).
+  Each sample is exactly 55 windows taken evenly across its task, sent with `source: "work"`; ca-service takes it only
+  in phase `work` (after the pad's four, until four wait), checks it as a pad sample, and keeps it waiting in
+  `mouse_topup_samples` (column `source`, work or use: rows of the other half never count). Checks in phase `work`
+  collect nothing. Why: a profile from one pad sitting turned its own user down at every check, and one with half of
+  its samples from ordinary use did not (docs/MOUSE_MODALITY.md, artifacts/phase7/onesit_*), but the movement
+  collected right after the pad (27-29 Nov, now `MOUSE_ENROL_FROM=use`) was the user filling time, not working. With
+  `use` ca-service collects the windows of the user's checks instead (each distinct window once, a sample every 55,
+  each client's first check of the collection only remembered, at a pace of one sample's worth in three minutes); a
+  trained profile's top-up always collects that way. Either way the four wait outside the profile, an hour at most,
+  and the gateway's confirmation, with the step-up token of a passkey, moves them in and queues the model. Nothing
+  else builds a first model: a first enrolment's pad samples, and top-up samples, are cut to their last 55 windows.
+  Enrolment samples, the confirmation, the collection, a lock, a reset and a top-up's opening run in one per-user
+  transaction (`lib/userTx.js`, a PostgreSQL advisory lock), so nothing from around a lock or a reset waits.
+  `MOUSE_ENROL_USE_SAMPLES=0` restores eight pad samples.
   The model is trained on the user's latest 440 windows by ca-service's durable training queue (nine
   logistic fits on one embedding pass, about 6 s; S1's nine networks took 2–3 min); clients poll `/status`,
-  whose `phase` is pad, use, confirm, training or enrolled.
+  whose `phase` is pad, work (or use), confirm, training or enrolled (with `secondHalf`, `workAdded`, `workNeeded`).
   ca-service refuses retired 7-column windows.
 - Every client steps up on the **first** suspicious decision: gateway `MOUSE_STRIKES_TO_LOCK = 1`,
   demo 1, extension — the measured operating point counts one decision as one prompt.

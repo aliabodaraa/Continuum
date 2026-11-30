@@ -68,10 +68,13 @@ router.post("/topup/confirm", requireAuth, requireFreshPasskey, async (req, res,
   } catch (e) { next(e); }
 });
 
+// A sample of the pad, or of the work session that follows it in a first enrolment (2026-11-29): the page's word
+// `source: "work"` goes on, and nothing else of its body but the windows.
 router.post("/enroll", requireAuth, async (req, res, next) => {
   try {
     const grant = req.session.topUp && req.session.topUp.mouse;
-    const r = await ca.mouseEnroll(req.session.userId, req.body.windows, grant && grant.until > Date.now() ? grant.token : undefined);
+    const r = await ca.mouseEnroll(req.session.userId, req.body.windows, grant && grant.until > Date.now() ? grant.token : undefined,
+      req.body.source === "work" ? "work" : undefined);
     res.status(r.status).json(r.data);
   } catch (e) { next(e); }
 });
