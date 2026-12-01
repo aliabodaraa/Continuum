@@ -70,6 +70,25 @@ representation, its Table I; Experiment A found no richer representation measura
   rescaled to the target's step it let in 14.5% against F2's 12.5%. Neither was adopted, and the live
   rule stays F2. `validate_f2s.py` checks the serving code against the rule written out independently,
   and the refusal of heads trained on another cohort or other sizes.
+- Threshold rule MIN80 (rule `f2-sm-loso-p20-min80-33of60`, live since 2026-12-01): the owner's product
+  decision of 1 Dec 2026, against its pre-registered result. The F2 head is unchanged. The threshold is the
+  lower of the 20th percentile of the leave-one-sample-out scores and the head's 80th percentile on the
+  cohort rows it never trained on (the 4000 − 880 rows of `f2_cohort.npz` not drawn as its negatives,
+  returned by model-api as `cohortLevel80`), so a threshold can come down to where about 20% of other
+  people's windows score above it, and never goes up. Why: the leave-one-sample-out threshold measures the
+  user against his own held-out samples, and samples made in one sitting are near copies of each other, so
+  it comes out high; the owner's one-morning profile of 1 Dec had 0.77 and turned down a check whose median
+  score was 0.63, while his profile from dots of five days had 0.26 (and MIN80 barely moves it, 0.25).
+  Pre-registered on 1 Dec 2026 (COORDINATION.md) and measured on the paper's protocol
+  (`analysis/phase7/run_f2s.py --arm min80`, `artifacts/phase7/min80_result.txt`; 19 development users,
+  60-window decisions): FAR went from 9.3% to 15.7%, above the 11.3% its rule allowed, so the rule did not
+  adopt it; FRR fell from 10.0% to 8.3%, from 65.0% to 36.7% at twice the movement and from 55.0% to 28.3%
+  at half; with impostors rescaled to the user's step FAR went from 12.5% to 17.2%; per-user AUC is
+  unchanged at 0.968 (the threshold does not enter it); 14 of 19 thresholds came down (mean 0.44 to 0.24).
+  The owner adopted it knowing the cost, about one impostor decision in six accepted against one in
+  eleven. A training answer without `cohortLevel80` (a model service from before it) keeps the p20.
+  `validate_min80.py` checks that the served value equals the evaluated one. The paper and the thesis keep
+  F2's numbers.
 - Per user (server, S1, 2026-09-23 to 2026-09-26; still in `api.py`, selected by
   `MOUSE_HEAD_SCHEME = "s1"` in `lib/mouse.js`): base → `embedding` → Dense(2, softmax), `conv1` and
   `bn1` frozen, fine-tuned with Adam 3e-4, 15 epochs, batch 32, early stopping 6; negatives = 2 ×

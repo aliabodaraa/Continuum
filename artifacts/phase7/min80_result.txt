@@ -1,0 +1,11 @@
+MIN80 vs F2 (pre-registered 1 Dec 2026, rule sha df0ef2390b02, F2S's evaluation 2b21ae3249ee): 19 development targets, 20 impostor users, paper protocol (FS network), 60-window decisions, passkey at 33 low
+validity gate (F2 at x1 = paper FAR 9.3% / FRR 10.0%): FAR 9.3% FRR 10.0% -> PASS (max |score - stored| 3.40e-14)
+  arm    FRR x1  FRR x2 FRR x0.5  FAR raw  FAR resc | AUC x1 / x2 / x0.5 / resc
+  F2      10.0%   65.0%    55.0%     9.3%     12.5% | 0.9677 / 0.7897 / 0.8506 / 0.9568
+  MIN80    8.3%   36.7%    28.3%    15.7%     17.2% | 0.9677 / 0.7897 / 0.8506 / 0.9568
+  decisions: genuine 60 per condition, impostor 722 per condition
+  mean threshold: F2 0.4433, MIN80 0.2426
+  thresholds lowered by the cohort's 80th percentile (2320 unseen cohort rows): 14 of 19 targets (mean drop 0.2723, largest 0.7041)
+  criterion 1_farRaw: fails
+  criterion 2_frrX1: holds
+DECISION: NOT ADOPT

@@ -8,6 +8,14 @@ Two arms were pre-registered, and --arm picks one; they differ only in the sizes
                result, 30 Nov 2026; everything else is F2S's rule, whose entry is also checked) -> f2s_n_result.json / .txt
 The F2S result was produced before --arm existed, by this script without it (sha256 e75a9f43... with LF endings);
 --arm f2s reproduces it.
+A third arm changes the threshold, not the head (pre-registered 1 Dec 2026, the entry "1 Dec, PRE-REGISTERED before
+any result ... Arm MIN80"; its evaluation is F2S's, whose entry is also checked):
+  --arm min80  MIN80: F2's head unchanged; threshold = min(F2's, the 80th percentile of the full head's scores on the
+               cohort rows it never trained on, api.f2_cohort_level: here the 3200 - 880 rows of the base-80 cohort
+               left after F2's default_rng(21) draw). Adopted only if (1) FAR raw <= F2's + 2 points and (2) FRR at
+               x1 <= F2's (exact rates, 60-window decisions). Also reported: the other conditions, the mean per-user
+               AUC (the pct statistic does not depend on the threshold, so it equals F2's) and how many targets'
+               thresholds came down. -> min80_result.json / .txt
 
 Arms (both on the same frozen network, embedding, cohort and logistic head; the head code is api.py's):
   F2   the deployed head: logistic regression (C = 1, lbfgs, max_iter 5000) on the user's 440 windows against
@@ -73,10 +81,19 @@ PREREG_N_MARK = b"  - SECOND TEST, PRE-REGISTERED before it is run"
 PREREG_N_SHA = "b6d1a6cad286a9acb5c697d85f89ebc4f92f232d5527790a50f66171787bc955"
 HOLDOUT = os.path.join(LC.ROOT, "artifacts", "mouse-fcn-a5", "holdout_users.json")
 OUT = os.path.join(LC.ROOT, "artifacts", "phase7")
-ARMS = {"f2s": {"label": "F2S", "sizes": (0.5, 0.71, 1.0, 1.41, 2.0), "stem": "f2s_result",
-                "prereg": ((PREREG_MARK, PREREG_SHA),)},
-        "f2s-n": {"label": "F2S-N", "sizes": (0.71, 1.0, 1.41), "stem": "f2s_n_result",
-                  "prereg": ((PREREG_MARK, PREREG_SHA), (PREREG_N_MARK, PREREG_N_SHA))}}
+MIN80_MARK = b"- 1 Dec, PRE-REGISTERED before any result"
+MIN80_UNTIL = b"  - Evaluation as for F2S"
+MIN80_SHA = "df0ef2390b020be56376eaca676f001b54ca3dc1fc31a236853fb18a9252b89f"
+ARMS = {"f2s": {"label": "F2S", "kind": "sizes", "sizes": (0.5, 0.71, 1.0, 1.41, 2.0), "stem": "f2s_result",
+                "prereg": ((PREREG_MARK, PREREG_SHA),),
+                "title": f"pre-registered 30 Nov 2026, rule sha {PREREG_SHA[:12]}"},
+        "f2s-n": {"label": "F2S-N", "kind": "sizes", "sizes": (0.71, 1.0, 1.41), "stem": "f2s_n_result",
+                  "prereg": ((PREREG_MARK, PREREG_SHA), (PREREG_N_MARK, PREREG_N_SHA)),
+                  "title": f"pre-registered 30 Nov 2026, rule sha {PREREG_SHA[:12]} + {PREREG_N_SHA[:12]}, sizes 0.71, 1, 1.41"},
+        "min80": {"label": "MIN80", "kind": "min80", "sizes": (1.0,), "stem": "min80_result",
+                  "prereg": ((PREREG_MARK, PREREG_SHA), (MIN80_MARK, MIN80_SHA, MIN80_UNTIL)),
+                  "title": f"pre-registered 1 Dec 2026, rule sha {MIN80_SHA[:12]}, F2S's evaluation {PREREG_SHA[:12]}"}}
+COHORT_Q = 80
 N, K = 60, 33
 GATE = {"far": 9.3, "frr": 10.0}
 CONDITIONS = ("x1", "x2", "x0.5", "impScaled")
@@ -86,18 +103,23 @@ def sha(path):
     return hashlib.sha256(open(path, "rb").read()).hexdigest()
 
 
-def prereg_entry(path, mark=PREREG_MARK):
-    """The text of a pre-registration: a top-level entry ("- ...") with its sub-items, or one sub-item ("  - ...")."""
-    lines = [ln[:-1] if ln.endswith(b"\n") else ln for ln in open(path, "rb").readlines()]
+def prereg_entry(path, mark=PREREG_MARK, until=None):
+    """The text of a pre-registration: a top-level entry ("- ...") with its sub-items, or one sub-item ("  - ...").
+    With `until`, the entry ends with the first line that starts with it (so items added later, such as a result,
+    do not change the hashed text). Line ends are LF whatever the file's."""
+    lines = [ln.rstrip(b"\r\n") for ln in open(path, "rb").readlines()]
     stops = (b"- ",) if mark.startswith(b"- ") else (b"- ", b"  - ")
-    out, on = [], False
+    out = []
     for ln in lines:
-        if ln.startswith(mark):
-            on = True
-        elif on and ln.startswith(stops):
+        if not out:
+            if ln.startswith(mark):
+                out.append(ln)
+            continue
+        if ln.startswith(stops) and not (until and ln.startswith(until)):
             break
-        if on:
-            out.append(ln)
+        out.append(ln)
+        if until and ln.startswith(until):
+            break
     return b"".join(x + b"\n" for x in out)
 
 
@@ -158,8 +180,8 @@ def main():
     t0 = time.time()
     arm = ARMS[a.arm]
     SIZES, LABEL = arm["sizes"], arm["label"]
-    for mark, want in arm["prereg"]:
-        if hashlib.sha256(prereg_entry(a.prereg, mark)).hexdigest() != want:
+    for mark, want, *until in arm["prereg"]:
+        if hashlib.sha256(prereg_entry(a.prereg, mark, *until)).hexdigest() != want:
             raise SystemExit(f"the pre-registered rule in COORDINATION.md ({mark.decode().strip()[:40]}...) differs "
                              "from the one this script implements")
     if (loso.SAMPLE, loso.PURGE) != (LC.SAMPLE, LC.PURGE) or api.F2_NEG_SEED != LC.NEG_SEED:
@@ -246,7 +268,8 @@ def main():
             raise SystemExit(f"{u}: impostor runs differ from scores_FS.json")
         progress(f"F2 target {len(units['F2']['x1'])} of {len(targets)}", t0)
     res = {"experiment": LABEL, "arm": a.arm, "preregEntrySha256": PREREG_SHA,
-           **({"preregLineSha256": PREREG_N_SHA} if a.arm == "f2s-n" else {}), **hashes,
+           **({"preregLineSha256": PREREG_N_SHA} if a.arm == "f2s-n" else {}),
+           **({"preregMin80Sha256": MIN80_SHA, "cohortQuantile": COHORT_Q} if a.arm == "min80" else {}), **hashes,
            "codeSha256": {p: sha(os.path.join(MA, p)) for p in ("api.py", "loso.py", "build_f2s_cohort.py",
                                                                 "analysis/phase7/run_f2s.py")},
            "network": os.path.relpath(T.NET, LC.ROOT), "networkSha256": api._sha256_dir(os.path.join(T.NET, "final_model")),
@@ -266,31 +289,66 @@ def main():
         write(res, a.out, arm)
         return
 
-    # --- F2S (api.f2s_fit, api.f2s_negatives, api.rescale_windows: the served code)
     taus = {"F2": [], LABEL: []}
-    for u in targets:
-        X = enrol_of[u]
-        E_sz = np.stack([api._f2_embed(api.rescale_windows(X, s), st) for s in SIZES])
-        neg = api.f2s_negatives(C_s, len(X))
-        full, oof = api.f2s_fit(E_sz, neg)
-        ref = oof.ravel()
-        out = {k: full.predict_proba(v)[:, 1] for k, v in tests_of[u].items()}
-        for c, U in condition_units(out, ref).items():
-            units[LABEL][c][u] = U
-        taus["F2"].append(units["F2"]["x1"][u]["tau"])
-        taus[LABEL].append(units[LABEL]["x1"][u]["tau"])
-        progress(f"{LABEL} target {len(taus[LABEL])} of {len(targets)}", t0)
+    if arm["kind"] == "min80":
+        # --- MIN80 (api.f2_cohort_level, the served code): F2's head refit with api._f2_fit, which must score the
+        # genuine windows exactly as l_common.head_scores did (the same head); its 80th percentile on the cohort rows
+        # outside its negatives caps F2's threshold.
+        same_head, lowered, drops = 0.0, 0, []
+        for u in targets:
+            E1 = LC.unit(emb(enrol_of[u]) - mu)
+            neg = C[np.random.default_rng(api.F2_NEG_SEED).choice(len(C), 2 * len(E1), replace=False)]
+            full = api._f2_fit(E1, neg)
+            same_head = max(same_head, float(np.abs(full.predict_proba(tests_of[u]["g1"])[:, 1]
+                                                    - units["F2"]["x1"][u]["genuine"]).max()))
+            level = api.f2_cohort_level(full, C, len(E1), COHORT_Q)
+            tau_f2 = units["F2"]["x1"][u]["tau"]
+            if level < tau_f2:
+                lowered += 1
+                drops.append(tau_f2 - level)
+            for c in CONDITIONS:
+                units[LABEL][c][u] = {**units["F2"][c][u], "tau": min(tau_f2, level)}
+            taus["F2"].append(tau_f2)
+            taus[LABEL].append(units[LABEL]["x1"][u]["tau"])
+            progress(f"{LABEL} target {len(taus[LABEL])} of {len(targets)}", t0)
+        if same_head > 1e-12:
+            raise SystemExit(f"api._f2_fit does not reproduce F2's head (max |d| {same_head:.2e})")
+        res["sameHeadMaxAbsDiff"] = same_head
+        res["cohortRestRows"] = int(len(api.f2_cohort_rest(len(C), LC.BUDGET)))
+        res["thresholdsLowered"] = {"targets": lowered, "of": len(targets),
+                                    "meanDrop": float(np.mean(drops)) if drops else 0.0,
+                                    "maxDrop": float(np.max(drops)) if drops else 0.0}
+    else:
+        # --- F2S (api.f2s_fit, api.f2s_negatives, api.rescale_windows: the served code)
+        for u in targets:
+            X = enrol_of[u]
+            E_sz = np.stack([api._f2_embed(api.rescale_windows(X, s), st) for s in SIZES])
+            neg = api.f2s_negatives(C_s, len(X))
+            full, oof = api.f2s_fit(E_sz, neg)
+            ref = oof.ravel()
+            out = {k: full.predict_proba(v)[:, 1] for k, v in tests_of[u].items()}
+            for c, U in condition_units(out, ref).items():
+                units[LABEL][c][u] = U
+            taus["F2"].append(units["F2"]["x1"][u]["tau"])
+            taus[LABEL].append(units[LABEL]["x1"][u]["tau"])
+            progress(f"{LABEL} target {len(taus[LABEL])} of {len(targets)}", t0)
     res["arms"][LABEL] = {c: {**rates(units[LABEL][c], targets), "perUserAuc": per_user_auc(units[LABEL][c], targets),
                               **window_low(units[LABEL][c], targets)} for c in CONDITIONS}
     res["thresholdMean"] = {k: float(np.mean(v)) for k, v in taus.items()}
 
     f2, f2s = res["arms"]["F2"], res["arms"][LABEL]
-    crit = {
-        "1_largerAndSmaller": bool(f2s["x2"]["frr"] <= 0.5 * f2["x2"]["frr"] and f2s["x0.5"]["frr"] <= f2["x0.5"]["frr"]),
-        "2_frrX1": bool(f2s["x1"]["frr"] <= f2["x1"]["frr"] + 0.03),
-        "3_farRaw": bool(f2s["x1"]["far"] <= f2["x1"]["far"] + 0.05),
-        "4_farRescaled": bool(f2s["impScaled"]["far"] <= f2["impScaled"]["far"]),
-    }
+    if arm["kind"] == "min80":
+        crit = {
+            "1_farRaw": bool(f2s["x1"]["far"] <= f2["x1"]["far"] + 0.02),
+            "2_frrX1": bool(f2s["x1"]["frr"] <= f2["x1"]["frr"]),
+        }
+    else:
+        crit = {
+            "1_largerAndSmaller": bool(f2s["x2"]["frr"] <= 0.5 * f2["x2"]["frr"] and f2s["x0.5"]["frr"] <= f2["x0.5"]["frr"]),
+            "2_frrX1": bool(f2s["x1"]["frr"] <= f2["x1"]["frr"] + 0.03),
+            "3_farRaw": bool(f2s["x1"]["far"] <= f2["x1"]["far"] + 0.05),
+            "4_farRescaled": bool(f2s["impScaled"]["far"] <= f2["impScaled"]["far"]),
+        }
     res["criteria"] = crit
     res["decision"] = "ADOPT" if all(crit.values()) else "NOT ADOPT"
     res["seconds"] = round(time.time() - t0, 1)
@@ -301,11 +359,9 @@ def write(res, out_dir, arm):
     os.makedirs(out_dir, exist_ok=True)
     stem = os.path.join(out_dir, arm["stem"])
     lab = arm["label"]
-    rule = PREREG_SHA[:12] if lab == "F2S" else f"{PREREG_SHA[:12]} + {PREREG_N_SHA[:12]}"
-    sizes = "" if lab == "F2S" else f", sizes {', '.join(f'{s:g}' for s in arm['sizes'])}"
     json.dump(res, open(stem + ".json", "w"), indent=1)
     gt = res["validityGate"]
-    L = [f"{lab} vs F2 (pre-registered 30 Nov 2026, rule sha {rule}{sizes}): {res['targets']} development targets, "
+    L = [f"{lab} vs F2 ({arm['title']}): {res['targets']} development targets, "
          f"{res['impostorPool']} impostor users, paper protocol (FS network), 60-window decisions, passkey at 33 low",
          f"validity gate (F2 at x1 = paper FAR {GATE['far']}% / FRR {GATE['frr']}%): FAR {gt['far']:.1f}% FRR {gt['frr']:.1f}% "
          f"-> {'PASS' if gt['pass'] else 'FAIL'} (max |score - stored| {res['storedScoresMaxAbsDiff']:.2e})"]
@@ -320,6 +376,10 @@ def write(res, out_dir, arm):
         r = res["arms"]["F2"]
         L.append(f"  decisions: genuine {r['x1']['genuineDecisions']} per condition, impostor {r['x1']['impostorDecisions']} per condition")
         L.append(f"  mean threshold: F2 {res['thresholdMean']['F2']:.4f}, {lab} {res['thresholdMean'][lab]:.4f}")
+        if "thresholdsLowered" in res:
+            tl = res["thresholdsLowered"]
+            L.append(f"  thresholds lowered by the cohort's {res['cohortQuantile']}th percentile ({res['cohortRestRows']} unseen "
+                     f"cohort rows): {tl['targets']} of {tl['of']} targets (mean drop {tl['meanDrop']:.4f}, largest {tl['maxDrop']:.4f})")
         for k, v in res["criteria"].items():
             L.append(f"  criterion {k}: {'holds' if v else 'fails'}")
     L.append(f"DECISION: {res['decision']}")

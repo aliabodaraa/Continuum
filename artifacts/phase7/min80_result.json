@@ -1,0 +1,164 @@
+{
+ "experiment": "MIN80",
+ "arm": "min80",
+ "preregEntrySha256": "2b21ae3249ee2088802b8d71836acf287c3dc35b79ca05fa5d6c0f37716b93dd",
+ "preregMin80Sha256": "df0ef2390b020be56376eaca676f001b54ca3dc1fc31a236853fb18a9252b89f",
+ "cohortQuantile": 80,
+ "preregistrationFsSha256": "1e6e6c94651cf27e90673042a04045702a81140f46b5c03a6d236e37e8aeec66",
+ "codeSha256": {
+  "api.py": "eb81131e7079ccffc788d4e6e11312321b64e961f3c066e7905567f1e0abfc38",
+  "loso.py": "b3136c6b0d017a4251e98d43d437752edc1f890d6d2fc9c16f5642cd493a6cd7",
+  "build_f2s_cohort.py": "363032a6108f136a7c31dd9b1807f67c5adcf820025639b3bbc5fd039f141792",
+  "analysis/phase7/run_f2s.py": "a1ae0773ff04718327d7cb3db166ae6f125b4a5767206d3d46bdacce4a7467a5"
+ },
+ "network": "artifacts/phase7/fs/fcn_sapimouse_j80",
+ "networkSha256": "67601556f96eded5f8b2f5eb1eee2314da276a4926525ebeb78051094a9c8cd6",
+ "scalerSha256": "490b5f6fab9250491b2c29ea5034eb5fee1269c1927acd6d0e68d4ca51363b11",
+ "sizes": [
+  1.0
+ ],
+ "rule": {
+  "windows": 60,
+  "lowNeeded": 33,
+  "tauPercentile": 20
+ },
+ "targets": 19,
+ "impostorPool": 20,
+ "cohortRows": 3200,
+ "cohortCheck": {
+  "muEqual": true,
+  "size1RowsEqual": true,
+  "nonIntegerStepShare": 0.0
+ },
+ "embedCheckMaxAbsDiff": 0.0,
+ "storedScoresMaxAbsDiff": 3.397282455352979e-14,
+ "medianStep": {
+  "targetsMedianOfMedians": 7.211102550927978,
+  "impostorScaleFactor": {
+   "median": 1.0,
+   "p10": 0.6933752452815365,
+   "p90": 1.3719886811400706
+  }
+ },
+ "arms": {
+  "F2": {
+   "x1": {
+    "far": 0.09279778393351801,
+    "frr": 0.1,
+    "genuineDecisions": 60,
+    "genuineRejected": 6,
+    "impostorDecisions": 722,
+    "impostorAccepted": 67,
+    "perUserAuc": 0.9676823638042473,
+    "genuineLow": 0.28663150653519837,
+    "impostorLow": 0.8490706596640221
+   },
+   "x2": {
+    "far": 0.09279778393351801,
+    "frr": 0.65,
+    "genuineDecisions": 60,
+    "genuineRejected": 39,
+    "impostorDecisions": 722,
+    "impostorAccepted": 67,
+    "perUserAuc": 0.7897045244690674,
+    "genuineLow": 0.6113276771382711,
+    "impostorLow": 0.8490706596640221
+   },
+   "x0.5": {
+    "far": 0.09279778393351801,
+    "frr": 0.55,
+    "genuineDecisions": 60,
+    "genuineRejected": 33,
+    "impostorDecisions": 722,
+    "impostorAccepted": 67,
+    "perUserAuc": 0.8506463527239151,
+    "genuineLow": 0.5088282504012841,
+    "impostorLow": 0.8490706596640221
+   },
+   "impScaled": {
+    "far": 0.12465373961218837,
+    "frr": 0.1,
+    "genuineDecisions": 60,
+    "genuineRejected": 6,
+    "impostorDecisions": 722,
+    "impostorAccepted": 90,
+    "perUserAuc": 0.9568328716528162,
+    "genuineLow": 0.28663150653519837,
+    "impostorLow": 0.8352143628710843
+   }
+  },
+  "MIN80": {
+   "x1": {
+    "far": 0.15650969529085873,
+    "frr": 0.08333333333333333,
+    "genuineDecisions": 60,
+    "genuineRejected": 5,
+    "impostorDecisions": 722,
+    "impostorAccepted": 113,
+    "perUserAuc": 0.9676823638042473,
+    "genuineLow": 0.19192845677596881,
+    "impostorLow": 0.7862144746154133
+   },
+   "x2": {
+    "far": 0.15650969529085873,
+    "frr": 0.36666666666666664,
+    "genuineDecisions": 60,
+    "genuineRejected": 22,
+    "impostorDecisions": 722,
+    "impostorAccepted": 113,
+    "perUserAuc": 0.7897045244690674,
+    "genuineLow": 0.4024306351754185,
+    "impostorLow": 0.7862144746154133
+   },
+   "x0.5": {
+    "far": 0.15650969529085873,
+    "frr": 0.2833333333333333,
+    "genuineDecisions": 60,
+    "genuineRejected": 17,
+    "impostorDecisions": 722,
+    "impostorAccepted": 113,
+    "perUserAuc": 0.8506463527239151,
+    "genuineLow": 0.3132309103416648,
+    "impostorLow": 0.7862144746154133
+   },
+   "impScaled": {
+    "far": 0.17174515235457063,
+    "frr": 0.08333333333333333,
+    "genuineDecisions": 60,
+    "genuineRejected": 5,
+    "impostorDecisions": 722,
+    "impostorAccepted": 124,
+    "perUserAuc": 0.9568328716528162,
+    "genuineLow": 0.19192845677596881,
+    "impostorLow": 0.7690058479532164
+   }
+  }
+ },
+ "validityGate": {
+  "pass": true,
+  "far": 9.279778393351801,
+  "frr": 10.0,
+  "paper": {
+   "far": 9.3,
+   "frr": 10.0
+  }
+ },
+ "sameHeadMaxAbsDiff": 0.0,
+ "cohortRestRows": 2320,
+ "thresholdsLowered": {
+  "targets": 14,
+  "of": 19,
+  "meanDrop": 0.2723439876347754,
+  "maxDrop": 0.7040998349191363
+ },
+ "thresholdMean": {
+  "F2": 0.4433160883843283,
+  "MIN80": 0.24264157117975693
+ },
+ "criteria": {
+  "1_farRaw": false,
+  "2_frrX1": true
+ },
+ "decision": "NOT ADOPT",
+ "seconds": 84.0
+}

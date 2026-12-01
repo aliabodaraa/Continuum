@@ -91,10 +91,24 @@ const MOUSE_HEAD_SCHEME = "f2";
 // (adopted 2026-10-22, docs/recovery/RESULTS_FS.md). A head trained on another network's embedding
 // does not fit this one, so the network is part of the version below.
 const MOUSE_NETWORK = "sm";
-// Stored with every profile ("f2-sm-loso-p20-33of60"). A profile built under another model, network or
-// rule (S1's networks, the earlier network, the old in-sample threshold with 30 of 60) is rebuilt from
-// its stored samples, never scored against this one.
-const MOUSE_DECISION_VERSION = `${MOUSE_HEAD_SCHEME}-${MOUSE_NETWORK}-loso-p${THRESHOLD_PERCENTILE}-${VOTE_K}of${VOTE_N}`;
+// The threshold rule. "p20": the 20th percentile of the leave-one-sample-out scores, alone (F2 from 2026-09-26).
+// "min80": the LOWER of that and the head's 80th percentile on the cohort rows of other people it never trained on
+// (model-api's cohortLevel80, F2 only), so a threshold can come down to where about 20% of other people's windows score
+// above it, never go up. The leave-one-sample-out threshold measures the user against his own held-out samples, and the
+// samples of one sitting are near copies of each other: the owner's profile of 1 Dec 2026 (eight samples of one
+// morning) had 0.77 and turned down a check whose median score was 0.63. MIN80 was pre-registered on 1 Dec 2026
+// (COORDINATION.md) and measured on the paper's protocol (services/model-api/analysis/phase7/run_f2s.py --arm min80,
+// artifacts/phase7/min80_result.txt): it did NOT meet its rule's criterion. FAR rose from 9.3% to 15.7% (the limit was
+// 11.3%), while FRR fell from 10.0% to 8.3% and, at twice the movement, from 65.0% to 36.7%; 14 of 19 thresholds came
+// down. The owner adopted it on 1 Dec 2026 as a product decision, knowing that cost (about one impostor decision in six
+// accepted, against one in eleven). An answer without cohortLevel80 (a model service from before it, or S1) keeps the
+// p20 (profileThreshold).
+const THRESHOLD_RULE = "min80";
+// Stored with every profile ("f2-sm-loso-p20-min80-33of60"). A profile built under another model, network or
+// rule (S1's networks, the earlier network, the old in-sample threshold with 30 of 60, the p20 alone) is rebuilt
+// from its stored samples, never scored against this one.
+const MOUSE_DECISION_VERSION = `${MOUSE_HEAD_SCHEME}-${MOUSE_NETWORK}-loso-p${THRESHOLD_PERCENTILE}` +
+  `${THRESHOLD_RULE === "min80" ? "-min80" : ""}-${VOTE_K}of${VOTE_N}`;
 // Kept under the old names for callers that report them (SDK panel, gateway).
 const MOUSE_SUSTAIN_WINDOW = VOTE_N;
 const MOUSE_SUSTAIN_LOW = VOTE_K;
@@ -773,9 +787,14 @@ async function retrainMouse(userId, extra = {}) {
       : { headScheme: MOUSE_HEAD_SCHEME }),
   });
   const loso = result.losoScorePercentiles || {};
-  const threshold = Number(loso[String(THRESHOLD_PERCENTILE)]);
+  const rule = profileThreshold(result);
+  const threshold = rule.threshold;
   if (!Number.isFinite(threshold)) {
     return { status: 502, body: { ok: false, error: "model-api did not return leave-one-sample-out percentiles; is it on the current version?" } };
+  }
+  if (THRESHOLD_RULE === "min80" && rule.level === null && MOUSE_HEAD_SCHEME !== "s1") {
+    console.warn(`[mouse] user ${userId}: the model service sent no cohortLevel80, so the threshold is the p${THRESHOLD_PERCENTILE} alone ` +
+      "(deploy the model image before ca-service)");
   }
   // A reset during training deletes the samples this model was built from. Storing the profile
   // then would bring back an enrolment the user asked to discard.
@@ -800,10 +819,10 @@ async function retrainMouse(userId, extra = {}) {
     userId, result.modelPath, positiveWindows.length, result.balancedAccuracy ?? null,
     threshold, MOUSE_FEATURE_VERSION, JSON.stringify(result.enrolScorePercentiles || {}),
     JSON.stringify(loso), MOUSE_DECISION_VERSION);
-  // User study: all 440 leave-one-sample-out scores, the source of the threshold.
+  // User study: all 440 leave-one-sample-out scores, the source of the p20, and which part of the rule set the threshold.
   await studyLog.recordProfile(userId, {
     channel: "mouse", ruleVersion: MOUSE_DECISION_VERSION, threshold,
-    thresholdSource: `loso-p${THRESHOLD_PERCENTILE}`, modelPath: result.modelPath, modelSha256: result.modelSha256,
+    thresholdSource: rule.source, modelPath: result.modelPath, modelSha256: result.modelSha256,
     windowCount: positiveWindows.length, thresholdScores: result.losoScores,
   });
 
@@ -819,21 +838,41 @@ async function retrainMouse(userId, extra = {}) {
       sessionCount,
       threshold,
       thresholdSource: THRESHOLD_SOURCE,
+      thresholdRule: THRESHOLD_RULE,
+      thresholdFrom: rule.source,
+      losoP20: rule.p20,
+      cohortLevel80: rule.level,
       balancedAccuracy: result.balancedAccuracy,
       trainedFrom: result.trainedFrom,
     },
   };
 }
 
+// The threshold a training answer gives under THRESHOLD_RULE: the p20 of the leave-one-sample-out scores, or under
+// "min80" the lower of it and cohortLevel80 when the answer carries one (a number from 0 to 1; anything else, a missing
+// field included, keeps the p20). source: which of the two set it.
+function profileThreshold(result) {
+  const p20 = Number(((result && result.losoScorePercentiles) || {})[String(THRESHOLD_PERCENTILE)]);
+  const raw = result ? result.cohortLevel80 : undefined;
+  const level = THRESHOLD_RULE === "min80" && typeof raw === "number" && Number.isFinite(raw) && raw >= 0 && raw <= 1 ? raw : null;
+  const lowered = level !== null && Number.isFinite(p20) && level < p20;
+  return { p20, level, threshold: lowered ? level : p20, source: lowered ? "cohort-p80" : `loso-p${THRESHOLD_PERCENTILE}` };
+}
+
 // A user with enough samples but no current profile is owed a model: an enrolment whose job was
 // lost, or a profile trained under an earlier decision rule. Record that (enqueue is idempotent)
 // unless the last attempt failed: that needs a person, and retrying on every status poll would spin.
-async function ensureModelOwed(userId, totalWindows, current) {
+// A profile trained under an earlier rule (stale) is the exception, once per rule: its rebuild is queued under the reason
+// REBUILD_REASON even when the user's last job failed, unless that failed job was itself this rule's rebuild. Before
+// 2026-12-01 a failure from before a rule change left such a user with an unenforced profile and only the message
+// "retrain it". A failed enrolment (no profile) still waits for its passkey as before.
+const REBUILD_REASON = `rule ${MOUSE_DECISION_VERSION}`;
+async function ensureModelOwed(userId, totalWindows, current, stale = false) {
   if (current || totalWindows < MIN_ENROLL_WINDOWS) return null;
   const { pending, jobs } = await trainingQueue.statusFor(userId, "mouse");
   if (pending) return pending;
-  if (jobs.length && jobs[0].state === "failed") return null;
-  return trainingQueue.enqueue(userId, "mouse", "owed");
+  if (jobs.length && jobs[0].state === "failed" && !(stale && jobs[0].reason !== REBUILD_REASON)) return null;
+  return trainingQueue.enqueue(userId, "mouse", stale ? REBUILD_REASON : "owed");
 }
 
 // Live check: score the recent windows and packet-vote. Returns a SINGLE-packet
@@ -870,7 +909,7 @@ async function checkMouse(userId, windows, study = null, client = "sdk") {
     // Trained under an earlier decision rule: its threshold does not belong with this vote. The
     // stored samples are enough to rebuild it, so the rebuild is queued rather than asked for.
     const total = (await db.get("SELECT COALESCE(SUM(window_count), 0) AS n FROM mouse_samples WHERE user_id = ?", userId)).n;
-    const owed = await ensureModelOwed(userId, total, false);
+    const owed = await ensureModelOwed(userId, total, false, true);
     return {
       status: 422,
       body: { ok: false, enrolled: false, retrain: true, training: !!owed,
@@ -976,7 +1015,7 @@ async function mouseStatus(userId) {
   // Training runs from the queue, so a client that has sent the last sample polls here: `training`
   // while a job is queued or running, `enrolled` once the profile is stored, `trainingError` if the
   // last job failed without leaving a current profile.
-  const owed = await ensureModelOwed(userId, totalWindows, current);
+  const owed = await ensureModelOwed(userId, totalWindows, current, !!row && !current);
   const { pending, jobs } = await trainingQueue.statusFor(userId, "mouse");
   const failed = !current && !pending && jobs.length && jobs[0].state === "failed" ? jobs[0].last_error || "training failed" : null;
   // The enrolment's phase (enrolPhase) and what a client shows of it: the pad's samples, then the second half (the work
@@ -1101,6 +1140,9 @@ module.exports = {
   MOUSE_FEATURES,
   MOUSE_FEATURE_VERSION,
   MOUSE_HEAD_SCHEME,
+  THRESHOLD_RULE,
+  profileThreshold,
+  REBUILD_REASON,
   MOUSE_DECISION_VERSION,
   VOTE_N,
   VOTE_K,

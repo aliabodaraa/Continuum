@@ -156,9 +156,11 @@ test("once the profile exists, enrolment is closed until a reset", async () => {
   assert.equal(again.d.samplesOnFile, 1);
 });
 
-test("the decision version names the head scheme, the network and the vote", () => {
+test("the decision version names the head scheme, the network, the threshold rule and the vote", () => {
   assert.ok(["f2", "f2s", "s1"].includes(mouse.MOUSE_HEAD_SCHEME), mouse.MOUSE_HEAD_SCHEME);
-  assert.equal(mouse.MOUSE_DECISION_VERSION, `${mouse.MOUSE_HEAD_SCHEME}-sm-loso-p20-33of60`);
+  assert.ok(["p20", "min80"].includes(mouse.THRESHOLD_RULE), mouse.THRESHOLD_RULE);
+  assert.equal(mouse.MOUSE_DECISION_VERSION,
+    `${mouse.MOUSE_HEAD_SCHEME}-sm-loso-p20${mouse.THRESHOLD_RULE === "min80" ? "-min80" : ""}-33of60`);
 });
 
 // A new head scheme (F2S, 30 Nov 2026) changes MOUSE_DECISION_VERSION. Every profile of the previous rule must then be

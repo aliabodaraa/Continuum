@@ -1434,6 +1434,34 @@ def f2s_fit(E_sizes, neg_sizes, sample=None, purge=None):
     return full, oof
 
 
+# ---- MIN80: a threshold never above other people's level (pre-registered 1 Dec 2026, COORDINATION.md) ----
+# The leave-one-sample-out threshold measures the user against his own held-out samples; samples of one
+# sitting are near copies of each other, so it can come out high. MIN80 keeps F2's head and lowers the
+# threshold to the F2_COHORT_LEVEL_Q-th percentile of the head's scores on the cohort rows it never
+# trained on (all but the 2 x n drawn as its negatives) when that is lower: threshold = min(p20 of the
+# leave-one-sample-out scores, f2_cohort_level). train_user_f2_payload returns that level as
+# cohortLevel80 and ca-service takes the min. analysis/phase7/run_f2s.py --arm min80 evaluated it on the
+# paper's protocol: it did NOT meet its pre-registered criterion (FAR 9.3% -> 15.7% against a limit of
+# 11.3%; FRR 10.0% -> 8.3%, at twice the movement 65.0% -> 36.7%). The owner adopted it on 1 Dec 2026 as a
+# product decision, knowing that cost.
+F2_COHORT_LEVEL_Q = 80
+
+
+def f2_cohort_rest(n_cohort, n):
+    """Indices, in cohort order, of the cohort rows an F2 head of n windows never trained on: every row
+    but the 2 x n that default_rng(F2_NEG_SEED) draws as its negatives (as train_user_f2_payload)."""
+    drawn = np.random.default_rng(F2_NEG_SEED).choice(n_cohort, 2 * n, replace=False)
+    keep = np.ones(n_cohort, bool)
+    keep[drawn] = False
+    return np.flatnonzero(keep)
+
+
+def f2_cohort_level(head, C, n, q=F2_COHORT_LEVEL_Q):
+    """The q-th percentile (np.percentile, linear) of the head's scores on the cohort rows of C it never
+    trained on (f2_cohort_rest)."""
+    return float(np.percentile(head.predict_proba(C[f2_cohort_rest(len(C), n)])[:, 1], q))
+
+
 def _f2_head(path):
     """A user's F2 head, cached with the per-user networks (invalidate_user_model_cache evicts it)."""
     _cache_used[path] = time.time()
@@ -1467,7 +1495,9 @@ def train_user_f2_payload(payload):
     precision, losoScorePercentiles, enrolScorePercentiles), so ca-service reads its threshold
     unchanged. Under F2S the leave-one-sample-out scores are those of every held-out sample at every
     size (losoScores: size by size, in F2S_SIZES order, each in time order), and the enrolment
-    scores are those of the windows at size 1. The previous profile is snapshotted to <path>_prev,
+    scores are those of the windows at size 1. Under F2 it also returns cohortLevel80, the served
+    head's 80th percentile on the cohort rows it never trained on (MIN80; f2_cohort_level), for
+    ca-service's threshold rule. The previous profile is snapshotted to <path>_prev,
     and the new head file appears atomically in the existing folder, so a check never finds the
     folder missing.
     """
@@ -1531,6 +1561,9 @@ def train_user_f2_payload(payload):
             oof[lo:hi] = _f2_fit(E[keep], neg).predict_proba(E[lo:hi])[:, 1]
         enrol = full.predict_proba(E)[:, 1]
         negatives = int(len(neg))
+        # MIN80's level: the full head (the one served) on the 4000 - 2n cohort rows it never trained on, as
+        # analysis/phase7/run_f2s.py --arm min80 computed it. ca-service takes min(p20, this) as the threshold.
+        extra = {"cohortLevel80": f2_cohort_level(full, C, n), "cohortLevelRows": int(len(C) - 2 * n)}
 
     head = {
         "scheme": scheme, "userId": str(payload["userId"]), "windows": n, "negatives": negatives,
