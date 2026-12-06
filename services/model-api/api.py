@@ -44,6 +44,12 @@ except Exception:
 
 import model_store
 
+try:
+    import shared_nets          # keystroke networks kept as weights on shared instances (get_user_model)
+except Exception as _exc:       # an image without the file: every network is loaded whole, as before
+    shared_nets = None
+    print(f"[shared-nets] unavailable ({_exc}): every user network is loaded whole")
+
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -194,9 +200,27 @@ def get_user_model(path):
         return cached
     with _model_lock(path):
         if path not in _user_model_cache:
-            _user_model_cache[path] = load_model(path)
-            print(f"[cache] Loaded user model: {path}")
+            shared = shared_user_model(path)
+            if shared is not None:
+                _user_model_cache[path] = shared
+                print(f"[cache] Loaded user weights (shared network): {path}")
+            else:
+                _user_model_cache[path] = load_model(path)
+                print(f"[cache] Loaded user model: {path}")
         return _user_model_cache[path]
+
+
+def shared_user_model(path):
+    """MODEL_SHARED_NETS (shared_nets.py): a keystroke per-user network (a final_model version, or the folder from
+    before versions) is kept as its weights and predicts on a shared instance of its architecture, with the same
+    scores. Only in the scoring server (_track_use; scripts that import this module load networks whole, as
+    before); mouse models are never shared. None: load it whole, as before."""
+    if shared_nets is None or not shared_nets.ENABLED or not _track_use or load_model is None:
+        return None
+    live = _LIVE_MODEL.search(path)
+    if not live or live.group(2) != "final_model":
+        return None
+    return shared_nets.user_model(path, load_model)
 
 
 CACHE_IDLE_S = float(os.getenv("MODEL_CACHE_IDLE_S", "600"))

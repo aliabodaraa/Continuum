@@ -124,6 +124,9 @@ class MemoryS3:
     def head_bucket(self, Bucket):
         pass
 
+    def delete_object(self, Bucket, Key):
+        self.objects.pop(Key, None)                     # as S3: deleting a key that is not there succeeds
+
     def get_paginator(self, _name):
         objects = self.objects
 
@@ -182,6 +185,33 @@ class Backup(unittest.TestCase):
         del self.s3.objects[ms._key(self.action) + ".complete"]
         changed = dict(self.prints, **{ms._key(self.model): "0" * 64})
         self.assertEqual(ms.check_stored(changed), sorted(self.prints))
+
+    def refuse_folder_key(self, keep=None):
+        """The store refuses DeleteObject on the version's folder key, as SeaweedFS did on 6 Dec 2026; with `keep`,
+        it also leaves the objects whose key ends so in place without saying so."""
+        key, real = ms._key(self.model), self.s3.delete_object
+
+        def delete_object(Bucket, Key):
+            if Key == key:
+                raise RuntimeError("InternalError")
+            if keep and Key.endswith(keep):
+                return
+            real(Bucket=Bucket, Key=Key)
+        self.s3.delete_object = delete_object
+        return key
+
+    def test_delete_removes_a_version_whose_folder_key_the_store_refuses(self):
+        key = self.refuse_folder_key()
+        ms.delete(self.model)
+        self.assertEqual([k for k in self.s3.objects if k.startswith(key)], [], "marker and files are gone")
+        self.assertFalse(os.path.exists(self.model), "and so is the local copy")
+        self.assertIn(ms._key(self.action) + ".complete", self.s3.objects, "another version is untouched")
+
+    def test_delete_still_fails_when_something_is_left_under_the_folder(self):
+        key = self.refuse_folder_key(keep="saved_model.pb")
+        with self.assertRaises(RuntimeError):
+            ms.delete(self.model)
+        self.assertIn(key + "/saved_model.pb", self.s3.objects)
 
 
 if __name__ == "__main__":

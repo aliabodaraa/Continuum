@@ -235,7 +235,15 @@ def delete(path):
         for page in c.get_paginator("list_objects_v2").paginate(Bucket=BUCKET, Prefix=f"{key}/"):
             for o in page.get("Contents", []):
                 c.delete_object(Bucket=BUCKET, Key=o["Key"])
-        c.delete_object(Bucket=BUCKET, Key=key)
+        try:
+            c.delete_object(Bucket=BUCKET, Key=key)
+        except Exception as exc:
+            # SeaweedFS answered InternalError here for every version deleted on 6 Dec 2026, after its objects were
+            # gone: the version is deleted when nothing is left under its folder key; anything left fails as before.
+            if any(page.get("Contents") for page in
+                   c.get_paginator("list_objects_v2").paginate(Bucket=BUCKET, Prefix=f"{key}/")):
+                raise
+            print(f"[store] {key}: its folder key was not deleted ({type(exc).__name__}), nothing is left under it")
 
 
 def versions(base):

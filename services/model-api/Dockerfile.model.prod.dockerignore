@@ -11,6 +11,7 @@
 !services/model-api/model_store.py
 !services/model-api/wsgi.py
 !services/model-api/gunicorn.conf.py
+!services/model-api/shared_nets.py
 !artifacts/ws50-gru-v2/
 !artifacts/mouse-fcn-a5/
 !data/mouse_only/Mouse_A5_W50_base.h5

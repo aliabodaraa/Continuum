@@ -40,7 +40,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # the continuum root; the services/model-api/ prefix keeps the dev (bind-mounted) layout.
 COPY services/model-api/api.py services/model-api/model.py services/model-api/preprocessing.py \
      services/model-api/loso.py services/model-api/model_store.py services/model-api/wsgi.py \
-     services/model-api/gunicorn.conf.py ./services/model-api/
+     services/model-api/gunicorn.conf.py services/model-api/shared_nets.py ./services/model-api/
 
 # The two base models and what comes with them: the keystroke base (ws50-gru-v2: network and scaler) and
 # the mouse base (mouse-fcn-a5: network, scaler, F2 cohort). Research outputs under artifacts/ stay out.
