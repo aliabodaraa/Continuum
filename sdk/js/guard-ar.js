@@ -25,6 +25,8 @@ window.continuumGuardAR = {
   "idle": "خامل",
   "off": "متوقف",
   "offline": "غير متصل",
+  "not checked (model unavailable)": "غير مفحوص (النموذج غير متاح)",
+  "not checked (error {code})": "غير مفحوص (خطأ {code})",
   "off for this site": "متوقف لهذا الموقع",
   "off — enable to enroll": "متوقف — شغّله لتسجّل",
   "waiting for sign-in": "بانتظار تسجيل الدخول",

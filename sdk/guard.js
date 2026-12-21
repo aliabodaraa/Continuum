@@ -3619,6 +3619,9 @@
       runKsCheck(true);
     }, 0);
   }
+  // The words for a check answered without a verdict (runKsCheck, mouseTick): the model could not score it (ca-service
+  // 503 model_unavailable, worded as the extension's popup words it), or any other error, with its status.
+  function noVerdictText(r) { return r.status === 503 && r.d && r.d.error === "model_unavailable" ? "not checked (model unavailable)" : "not checked (error {code})"; }
   // force: a paste's check, sent without a new window and before the text reaches the minimum length.
   async function runKsCheck(force) {
     if (locked || signedOut || !ksOn || !ksTracker) return;
@@ -3654,6 +3657,13 @@
       // demo mode: its own gate answers 423 until the model exists; that is not a lock
       if (d.rhythmEnrollmentRequired) { setKb("mut", ksBuilding ? "building your model…" : "not enrolled — add samples"); cleanRun = 0; return; }
       if (r.status === 423) { setKb("bad", "locked — verify"); maybeChallenge(d, "keystroke", onProbation); return; }
+      // No verdict in this answer (2026-12-07): the model did not score in time (ca-service 503 model_unavailable) or the
+      // check failed on its way (any other error status). Such an answer showed "gathering…" in the last verdict's colour
+      // or, without checked: false (the gateway's 502 when ca-service is down, a 401 once the session has expired), fell
+      // through to "verified", which ended probation and counted a clean run. Nothing is granted and nothing is revoked:
+      // the row says it was not checked, probation goes on, no clean run is counted, and the next window tries again
+      // (as in the extension, background.js onVerdict).
+      if (!r.ok) { setKb("mut", noVerdictText(r), { vars: { code: r.status } }); cleanRun = 0; return; }
       // During post-step-up probation, ANY suspicious verdict re-challenges — even a
       // warmup one — so passing step-up grants no grace window to a persisting impostor.
       if (maybeChallenge(d, "keystroke", onProbation)) { setKb("bad", "rhythm mismatch"); cleanRun = 0; hideLearn(); return; }
@@ -4094,6 +4104,10 @@
         if (mouseUse && mouseUse.kind === "enrol") { mouseUse = null; if (obState) obState.mousePhase = "pad"; }   // reset elsewhere
         setMouseRow("mut", "not enrolled"); stopMouse(); mouseOn = false; updateToggle(); drawMouseUse(); return;
       }
+      // No verdict in this answer (2026-12-07), as for typing (runKsCheck): it showed "move to check" in the last verdict's
+      // colour or, without checked: false, fell through to "watching" and ended probation. The row says it was not
+      // checked, probation goes on, and the next tick with new movement tries again.
+      if (!r.ok) { setMouseRow("mut", noVerdictText(r), { vars: { code: r.status } }); return; }
       if (maybeChallenge(d, "mouse", onProbation)) { setMouseRow("bad", "mouse mismatch"); return; }
       if (d.checked === false) { setMouseRow("mut", "move to check", { pct: lastMousePct, keep: true }); return; }
       var pct = d.meanScore != null ? Math.round(d.meanScore * 100) : null;
