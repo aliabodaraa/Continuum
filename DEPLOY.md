@@ -307,8 +307,8 @@ Two overlays, the same system on different addresses (one at a time: they share 
 
 | Overlay | API | demo | Acme | extension |
 |---|---|---|---|---|
-| `local` (default) | http://localhost:28080 | :23000 | :24200 | this checkout's (beside the Compose stack) |
-| `live` (`K8S_OVERLAY=live`) | http://localhost:8080 | :3000 | :4200 | the main checkout's (in place of the Compose stack) |
+| `local` (default) | http://localhost:28080 | :23000 | :24301 | this checkout's (beside the Compose stack) |
+| `live` (`K8S_OVERLAY=live`) | http://localhost:8080 | :3000 | :4301 | the main checkout's (in place of the Compose stack) |
 
 Both use the secrets in `deploy/k8s/overlays/local/secrets`. The operator page and the admin API are
 **never routed by the edge** (they answer "Not found" there, even with the key): reach them through a

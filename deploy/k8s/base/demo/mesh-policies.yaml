@@ -17,7 +17,7 @@ spec:
     - from:
         - source: { namespaces: [envoy-gateway-system] }
       to:
-        - operation: { ports: ["3000", "4200"] }
+        - operation: { ports: ["3000", "4301"] }
     - from:
         - source: { principals: ["cluster.local/ns/continuum/sa/gateway"] }
       to:

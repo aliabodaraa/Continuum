@@ -26,14 +26,14 @@
 #   scripts/k8s-local.sh down            delete the namespaces, their data included (asks first)
 #
 # Two overlays, the same system (namespaces, data, secrets) on different addresses, one at a time:
-#   K8S_OVERLAY=local (default)  API http://localhost:28080, demo :23000, Acme :24200, beside the Compose stack
-#   K8S_OVERLAY=live             API http://localhost:8080,  demo :3000,  Acme :4200, in place of it (step 9)
+#   K8S_OVERLAY=local (default)  API http://localhost:28080, demo :23000, Acme :24301, beside the Compose stack
+#   K8S_OVERLAY=live             API http://localhost:8080,  demo :3000,  Acme :4301, in place of it (step 9)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CTX="${K8S_CONTEXT:-docker-desktop}"
 case "${K8S_OVERLAY:-local}" in
-  local) OVERLAY=deploy/k8s/overlays/local; PORTS=(28080 23000 24200) ;;
-  live) OVERLAY=deploy/k8s/overlays/live; PORTS=(8080 3000 4200) ;;
+  local) OVERLAY=deploy/k8s/overlays/local; PORTS=(28080 23000 24301) ;;
+  live) OVERLAY=deploy/k8s/overlays/live; PORTS=(8080 3000 4301) ;;
   *) echo "K8S_OVERLAY must be local or live"; exit 2 ;;
 esac
 SECRETS=deploy/k8s/overlays/local/secrets      # both overlays use these

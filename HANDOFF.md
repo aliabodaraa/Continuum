@@ -114,7 +114,7 @@ capstone by Elkoby & Gutchin, 2022 is still cited as genuine prior work).
 | **passkey-service** (Node) | 4000 | FIDO2/WebAuthn passkey register + step-up. Internal only |
 | **gateway** (Node) | 8080 | Tenant gateway: identity resolve, RS256 verdict signing + JWKS + discovery doc, serves `guard.js`. The only public entry for the product bundle |
 | **apps/demo** (web) | 3000 | Reference integration app — the site you log into (ali/aiham) |
-| **apps/acme** | 4200 | A genuinely separate consumer app (own origin), adopts Continuum via SDK + middleware only |
+| **apps/acme** | 4301 | A genuinely separate consumer app (own origin), adopts Continuum via SDK + middleware only |
 
 Client SDK: `sdk/guard.js` (+ `sdk/js/keystroke-tracker.js`, mouse capture, WebAuthn vendor).
 Middleware: `packages/continuum-node/` (auto-detects the logged-in user; mints identity JWT),

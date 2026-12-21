@@ -30,7 +30,7 @@ and extensible to a browser extension or desktop agent later.
 | **passkey-service** | 4000 | Node | FIDO2/WebAuthn registration + assertion (step-up). Owns its store: `passkey.db`, or its own PostgreSQL database (§13c). Not published to the host; `PASSKEY_API_KEY` on every route but `/health` (called only by the gateway and the demo). |
 | **gateway** | 8080 | Node | Multi-tenant front door: resolves identity, signs verdicts (RS256) + exposes JWKS, pushes CAEP events, serves the SDK. Also the tenant registry (developer console, operator approval), Continuum accounts, and the browser extension's sign-in and step-up pages. Its records live in JSON files or PostgreSQL (`STORAGE`, §13b). The only public entry for the product bundle. |
 | **apps/demo** | 3000 | Node | Reference integration app (login as `ali`/`aiham`, dashboard, "write opinion"). |
-| **apps/acme** | 4200 | Node | A *separate* consumer on its own origin — adopts Continuum through nothing but the SDK + middleware. |
+| **apps/acme** | 4301 | Node | A *separate* consumer on its own origin — adopts Continuum through nothing but the SDK + middleware. |
 
 Boundary rationale: **polyglot forced** (TF is Python), **resource asymmetry**
 (the TF process is heavy and was crashing the shared runtime — isolating it is a
@@ -680,8 +680,8 @@ Implementation details:
   and PDB; one PostgreSQL cluster with a database and login per service, each login limited to its own database;
   NetworkPolicies; the Gateway and the API route), `base/storage` (SeaweedFS), `base/demo` (the two reference
   integrations, the demo and Acme, and their routes), `overlays/local` (one copy each, images `:local`, the API on
-  `localhost:28080`, the demo on `:23000`, Acme on `:24200`, secrets from a git-ignored folder) and `overlays/live`
-  (the same on the usual addresses 8080 / 3000 / 4200, for the main checkout's extension: the switch-over, step 9).
+  `localhost:28080`, the demo on `:23000`, Acme on `:24301`, secrets from a git-ignored folder) and `overlays/live`
+  (the same on the usual addresses 8080 / 3000 / 4301, for the main checkout's extension: the switch-over, step 9).
   Every namespace enforces Pod Security `restricted`: no pod runs as root, escalates privileges, keeps a capability
   or writes its root filesystem.
 - **Data in and out** (step 9): `scripts/k8s-import.sh <checkout>` copies a stopped Compose stack's data in, each

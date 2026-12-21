@@ -25,9 +25,9 @@ spec:
         - name: acme
           image: continuum/acme
           ports:
-            - { name: http, containerPort: 4200 }
+            - { name: http, containerPort: 4301 }
           env:
-            - { name: PORT, value: "4200" }
+            - { name: PORT, value: "4301" }
             - { name: CONTINUUM_JWKS_URI, value: "http://gateway.continuum:8080/.well-known/jwks.json" }
             - name: CONTINUUM_SECRET
               valueFrom: { secretKeyRef: { name: demo-secrets, key: CONTINUUM_SECRET } }
@@ -61,7 +61,7 @@ metadata:
 spec:
   selector: { app.kubernetes.io/name: acme }
   ports:
-    - { name: http, port: 4200, targetPort: http }
+    - { name: http, port: 4301, targetPort: http }
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -72,4 +72,4 @@ spec:
     - { name: continuum, namespace: continuum, sectionName: acme }
   rules:
     - backendRefs:
-        - { name: acme, port: 4200 }
+        - { name: acme, port: 4301 }

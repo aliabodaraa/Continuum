@@ -19,12 +19,12 @@ Open:
 
 - the API and the extension's pages: http://localhost:8080 (console: `/console.html`)
 - the demo: http://localhost:3000
-- Acme: http://localhost:4200
+- Acme: http://localhost:4301
 
 The pods start by themselves after Docker Desktop starts (they wait for PostgreSQL). A fresh PC:
 `scripts/k8s-local.sh platform`, then `k8s-restore.sh <backup> --secrets`, then `K8S_OVERLAY=live
 scripts/k8s-local.sh up` and `k8s-restore.sh <backup> --restore` (DEPLOY.md, "Kubernetes on this PC").
 
 For development with bind mounts and hot reload there is still `docker-compose.yml`
-(`docker compose --profile model up -d`, on 8080/3000/4200: stop the cluster's edge first or use the
-`local` overlay on 28080/23000/24200). The single-host product bundle is `docker-compose.bundle.yml`.
+(`docker compose --profile model up -d`, on 8080/3000/4301: stop the cluster's edge first or use the
+`local` overlay on 28080/23000/24301). The single-host product bundle is `docker-compose.bundle.yml`.

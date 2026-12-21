@@ -11,7 +11,7 @@ FROM node:24-bookworm-slim AS dev
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . ./
-EXPOSE 4200
+EXPOSE 4301
 CMD ["node", "--watch", "server.js"]
 
 FROM node:24-bookworm-slim AS runtime
@@ -21,5 +21,5 @@ COPY --from=deps --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node . ./
 # numeric, so Kubernetes (runAsNonRoot) can verify it is not root; 1000 is the image's "node" user
 USER 1000:1000
-EXPOSE 4200
+EXPOSE 4301
 CMD ["node", "server.js"]

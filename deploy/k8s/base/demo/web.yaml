@@ -120,7 +120,7 @@ spec:
             matchLabels: { kubernetes.io/metadata.name: envoy-gateway-system }
       ports:
         - { port: 3000, protocol: TCP }      # the demo
-        - { port: 4200, protocol: TCP }      # Acme (acme.yaml)
+        - { port: 4301, protocol: TCP }      # Acme (acme.yaml)
         - { port: 15008, protocol: TCP }    # the mesh's tunnel
     - from:                                  # the gateway pushes risk changes to the demo (CAEP, DEMO_WEBHOOK_URL)
         - namespaceSelector:

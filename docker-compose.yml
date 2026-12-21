@@ -280,7 +280,7 @@ services:
     command: npm start
     restart: unless-stopped
 
-  # A genuinely SEPARATE host app (its own origin :4200). It adopts Continuum
+  # A genuinely SEPARATE host app (its own origin :4301). It adopts Continuum
   # through nothing but the SDK (loaded from the gateway) + the @continuum/node
   # middleware. No shared session, DB, or enrollment pages.
   acme:
@@ -292,13 +292,13 @@ services:
       gateway:
         condition: service_healthy
     environment:
-      PORT: 4200
+      PORT: 4301
       # Identity minting still uses the tenant secret (HMAC, client_secret_jwt).
       CONTINUUM_SECRET: ${CA_SIGNING_SECRET:-dev-continuum-risk-secret}
       # Verdicts are verified via the gateway's PUBLIC keys (RS256/JWKS) — no secret.
       CONTINUUM_JWKS_URI: http://gateway:8080/.well-known/jwks.json
     ports:
-      - "4200:4200"
+      - "4301:4301"
     # `edge` only. Acme adopts Continuum through the gateway and the SDK; it has no
     # business addressing ca-service, passkey-service or model-api, and now it cannot.
     networks: [edge]
