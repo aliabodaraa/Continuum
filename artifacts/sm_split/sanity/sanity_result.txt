@@ -1,0 +1,9 @@
+SM STEP 1 (sanity check): the new scripts on the thesis configuration, 19 development targets, 20 impostor users, cohort 80: PASS
+  checks: {'cohortIsBase80': True, 'targets19User98ImpostorOnly': True, 'pool20': True, 'fsNetworkScalerEqualsReference': True, 'streamsEqualStoredFs': True}
+  scores vs stored FS units: max |diff| 0; numbers vs fs_paper_numbers.json: {'thesisRowsVsFs': 0.0, 'tableRowsVsFsTable': 0.0}
+  N=15: recomputed {'perUserAuc': 0.941, 'far': 12.6, 'frr': 15.1, 'pooledEer': 13.4} | thesis {'perUserAuc': 0.941, 'far': 12.6, 'frr': 15.1, 'pooledEer': 13.4}
+  N=33: recomputed {'perUserAuc': 0.961, 'far': 11.8, 'frr': 11.8, 'pooledEer': 10.9} | thesis {'perUserAuc': 0.961, 'far': 11.8, 'frr': 11.8, 'pooledEer': 10.9}
+  N=60: recomputed {'perUserAuc': 0.968, 'far': 9.3, 'frr': 10.0, 'pooledEer': 8.7} | thesis {'perUserAuc': 0.968, 'far': 9.3, 'frr': 10.0, 'pooledEer': 8.7}
+  single window: recomputed {'auc': 0.872, 'eer': 19.7} | thesis {'auc': 0.872, 'eer': 19.7}
+  live loop at 60: recomputed {'promptsPerMinMean': 0.37, 'impostorRunsCaught': 97.0, 'timeToCatchMeanS': 17.8} | thesis {'promptsPerMinMean': 0.37, 'impostorRunsCaught': 97.0, 'timeToCatchMeanS': 17.8}
+  per-user AUC at 60 windows 0.9677, 95% bootstrap interval [0.9453, 0.9866]

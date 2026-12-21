@@ -55,3 +55,9 @@ data/MODEL_IMAGE_INPUTS.sha256 text eol=lf
 
 # The frozen RU2 pre-registration: stored and checked out byte for byte, so its recorded SHA-256 verifies anywhere.
 artifacts/phase7/PREREGISTRATION_RU2.md -text
+
+# Experiment SM (SapiMouse's own split): frozen pre-registration and the files it hashes.
+artifacts/sm_split/PREREGISTRATION_SM.md -text
+services/model-api/analysis/sm_split/*.py -text
+services/model-api/analysis/phase7/fs_paper_numbers.py -text
+artifacts/protocol_j/exclude_j40.json -text

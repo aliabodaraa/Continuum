@@ -1,0 +1,26 @@
+EXPERIMENT SM: the thesis mouse system (settings unchanged) on SapiMouse's split, network users 1-72, targets = eligible users of 73-120, 47 impostor runs per target
+  network: best epoch 28 of 100, 52 min, identification top-1 0.3513 (chance 0.0139)
+  PRIMARY (27): per-user AUC at 60 windows 0.9780 [0.9597, 0.9920]
+    N=15 (9 low): FAR  10.8%  FRR  10.1%  EER  10.6%  per-user AUC 0.9601 | live 2.14/min, never asked 22%, caught 98.3%, time to catch 6.6 s
+    N=33 (19 low): FAR   9.5%  FRR   6.3%  EER   8.0%  per-user AUC 0.9708 | live 0.59/min, never asked 63%, caught 96.4%, time to catch 11.3 s
+    N=60 (33 low): FAR   9.0%  FRR   6.2%  EER   6.2%  per-user AUC 0.9780 | live 0.28/min, never asked 81%, caught 95.4%, time to catch 17.6 s
+    N= 9 (5 low): FAR   9.6%  FRR  17.8%  EER  11.7%  per-user AUC 0.9484 | live 5.13/min, never asked 4%, caught 99.3%, time to catch 4.8 s
+    N=34 (19 low): FAR   9.1%  FRR   6.4%  EER   7.5%  per-user AUC 0.9712 | live 0.67/min, never asked 63%, caught 96.5%, time to catch 11.3 s
+    N=60 (33 low): FAR   9.0%  FRR   6.2%  EER   6.2%  per-user AUC 0.9780 | live 0.28/min, never asked 81%, caught 95.4%, time to catch 17.6 s
+    single window: mean AUC 0.910, mean EER 15.6%
+  SECONDARY (38): per-user AUC at 60 windows 0.9672 [0.9473, 0.9840]
+    N=15 (9 low): FAR  10.7%  FRR  14.7%  EER  12.2%  per-user AUC 0.9454 | live 2.66/min, never asked 21%, caught 98.6%, time to catch 6.6 s
+    N=33 (19 low): FAR   9.5%  FRR  10.3%  EER   9.0%  per-user AUC 0.9595 | live 0.87/min, never asked 55%, caught 96.8%, time to catch 11.3 s
+    N=60 (33 low): FAR   8.7%  FRR   9.4%  EER   7.9%  per-user AUC 0.9672 | live 0.44/min, never asked 76%, caught 95.8%, time to catch 17.6 s
+    N= 9 (5 low): FAR   9.5%  FRR  21.7%  EER  13.5%  per-user AUC 0.9345 | live 5.98/min, never asked 3%, caught 99.4%, time to catch 4.7 s
+    N=34 (19 low): FAR   9.0%  FRR  10.5%  EER   8.3%  per-user AUC 0.9605 | live 0.97/min, never asked 55%, caught 96.9%, time to catch 11.3 s
+    N=60 (33 low): FAR   8.7%  FRR   9.4%  EER   7.9%  per-user AUC 0.9672 | live 0.44/min, never asked 76%, caught 95.8%, time to catch 17.6 s
+    single window: mean AUC 0.888, mean EER 17.9%
+  DESCRIPTIVE (12): per-user AUC at 60 windows 0.9739 [0.9438, 0.9938]
+    N=15 (9 low): FAR  12.8%  FRR  12.6%  EER  12.6%  per-user AUC 0.9524 | live 2.50/min, never asked 17%, caught 97.3%, time to catch 6.7 s
+    N=33 (19 low): FAR  11.5%  FRR   8.9%  EER  11.3%  per-user AUC 0.9649 | live 0.89/min, never asked 50%, caught 95.2%, time to catch 11.3 s
+    N=60 (33 low): FAR  10.6%  FRR   7.0%  EER   9.0%  per-user AUC 0.9739 | live 0.36/min, never asked 75%, caught 94.0%, time to catch 17.6 s
+    N= 9 (5 low): FAR  11.1%  FRR  22.9%  EER  14.3%  per-user AUC 0.9399 | live 5.88/min, never asked 8%, caught 98.6%, time to catch 4.8 s
+    N=34 (19 low): FAR  10.8%  FRR  10.4%  EER   9.1%  per-user AUC 0.9649 | live 1.06/min, never asked 50%, caught 95.4%, time to catch 11.3 s
+    N=60 (33 low): FAR  10.6%  FRR   7.0%  EER   9.0%  per-user AUC 0.9739 | live 0.36/min, never asked 75%, caught 94.0%, time to catch 17.6 s
+    single window: mean AUC 0.899, mean EER 17.2%
