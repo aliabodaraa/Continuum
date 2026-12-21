@@ -16,6 +16,9 @@
 //      which opens the sign-in; the settings page offers it too
 //   8. "Test connection" at another address than the gateway's own (its publicUrl): says which address to use (the
 //      sign-in page refuses any other at its first step, without naming the right one)
+//   9. the research-study section is the experimenter's (2026-12-08): hidden from the user; "#study" at the end of the
+//      settings page's address shows it, open (9a); a settings page opened while study mode is on shows it, and one
+//      opened after study mode is switched off does not (9b, with 5)
 //
 //   node extension/scripts/e2e_headless_ext_buttons.mjs
 import { spawn } from "node:child_process"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
@@ -114,6 +117,14 @@ try {
   const control = (await ev(pop, shown("enrolBtn"))) && (await ev(opt, shown("enrolBtn")));
   ok("0. the mouse is on and not enrolled: \"Finish enrolment\" is offered in the popup and the settings (the control)", control);
 
+  // ---- 9a. the research-study section: hidden from the user, shown with "#study" at the end of the address
+  const hidden9 = (await ev(opt, shown("studyBox"))) === false;
+  await send("Target.createTarget", { url: `chrome-extension://${extId}/src/options.html#study` });
+  const asked9 = await waitSession((t) => t.type === "page" && t.url.includes("/src/options.html#study"));
+  const shown9 = !!asked9 && await waitFor(asked9, `${shown("studyBox")} && document.getElementById('studyBox').open`, 6000);
+  ok("9a. the research-study section is hidden from the user; \"#study\" at the end of the address shows it, open", hidden9 && shown9,
+    `hidden ${hidden9}, with #study ${shown9}`);
+
   // ---- 1. the organisation turns the mouse off
   state.mouseOn = false;
   await W("refreshOrgConfig(); true");
@@ -179,9 +190,19 @@ try {
   await sleep(800);
   const s5 = await ev(opt, "({ disabled: document.getElementById('showVerdict').disabled, note: !document.getElementById('verdictNote').classList.contains('hidden') })");
   const user5 = await W("connKey()");
+  // 9b. a settings page opened while study mode is on shows the section, so that it can be switched off
+  await send("Target.createTarget", { url: `chrome-extension://${extId}/src/options.html?while-on` });
+  const optOn = await waitSession((t) => t.type === "page" && t.url.includes("/src/options.html?while-on"));
+  const shownOn9 = !!optOn && await waitFor(optOn, `${shown("studyBox")} && document.getElementById('studyBox').open`, 6000);
   const off5 = await saveStudy(false);
   await sleep(800);
   const s5off = await ev(opt, "({ disabled: document.getElementById('showVerdict').disabled, note: !document.getElementById('verdictNote').classList.contains('hidden') })");
+  await send("Target.createTarget", { url: `chrome-extension://${extId}/src/options.html?while-off` });
+  const optOff = await waitSession((t) => t.type === "page" && t.url.includes("/src/options.html?while-off"));
+  const readOff9 = !!optOff && await waitFor(optOff, "document.readyState === 'complete' && document.getElementById('studyGateway').value !== ''", 6000);
+  const hiddenOff9 = readOff9 && (await ev(optOff, shown("studyBox"))) === false;
+  ok("9b. a settings page opened while study mode is on shows the research-study section, open; opened after it is off, hidden",
+    shownOn9 && hiddenOff9, `on ${shownOn9}, off hidden ${hiddenOff9}`);
   ok("5. not locked, the study's \"Save\" works: the participant becomes the user, and back", on5 && off5 && /^study\|/.test(user5 || "") && /^personal\|/.test((await W("connKey()")) || ""),
     `on ${on5}, user ${user5}; off ${off5}, user ${await W("connKey()")}`);
   ok("…study mode on: \"Show the live verdict\" is off with a note; study mode off: back", s5 && s5.disabled && s5.note && s5off && !s5off.disabled && !s5off.note,

@@ -130,6 +130,12 @@ $("showVerdict").addEventListener("change", function () { api.storage.local.set(
 $("debug").addEventListener("change", function () { api.storage.local.set({ cg_debug: $("debug").checked }); });   // the worker watches storage
 
 // ---- research study (background.js; extension/STUDY_MODE.md) ----
+// The section is the experimenter's, so users do not see it (2026-12-08). It shows with "#study" at the end of this page's
+// address (…/src/options.html#study), and while study mode is on, so that it can be switched off.
+function revealStudy() { $("studyBox").classList.remove("hidden"); $("studyBox").open = true; }
+function studyAsked() { if (location.hash === "#study") revealStudy(); }
+studyAsked();
+window.addEventListener("hashchange", studyAsked);
 var PSEUDONYM = /^[A-Za-z0-9_-]{1,32}$/;
 var sOn = $("studyOn"), sGw = $("studyGateway"), sKey = $("studyKey"), sP = $("studyParticipant"), sCond = $("studyCondition"),
     sImp = $("studyImpostor"), sClient = $("studyClient"), sShow = $("studyShow");
@@ -141,7 +147,7 @@ api.storage.local.get(["cg_study"], function (d) {
   sCond.value = imp ? "impostor" : "genuine"; sImp.value = imp ? v.condition.slice(9) : ""; sImp.style.display = imp ? "block" : "none";
   sClient.value = v.client === "lab" ? "lab" : "extension-study";
   sShow.checked = v.showVerdict === true;
-  if (v.on) $("studyBox").open = true;
+  if (v.on) revealStudy();
   studyRules(v);
 });
 // While study mode is on its own "Show verdicts while testing" decides (background.js showVerdict), so the display switch
@@ -150,6 +156,7 @@ function studyRules(v) {
   var on = !!(v && v.on === true && v.gateway && v.siteKey && v.participant);
   $("showVerdict").disabled = on;
   $("verdictNote").classList.toggle("hidden", !on);
+  if (on) $("studyBox").classList.remove("hidden");   // turned on while this page is open: it stays in sight
 }
 $("studySave").addEventListener("click", function () {
   var p = sP.value.trim(), imp = sImp.value.trim();

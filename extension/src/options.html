@@ -90,7 +90,9 @@
     <label class="check"><input id="debug" type="checkbox" /> Verbose diagnostics in the console</label>
     <p class="note">Diagnostics are off by default. When on, every check and verdict is logged to the service-worker console and to each page's console.</p>
 
-    <details id="studyBox">
+    <!-- The experimenter's section, hidden from users (2026-12-08): "#study" at the end of this page's address shows it,
+         and it shows by itself while study mode is on (options.js, STUDY_MODE.md). -->
+    <details id="studyBox" class="hidden">
       <summary>Research study (experimenter only)</summary>
       <p class="sub">When on, this browser is used as a participant's account in the Continuum user study, whatever account is signed in above. Every score is logged for the study under the participant's pseudonym. Key codes and timings are sent; the text itself is not.</p>
       <label class="check" style="margin-top:0"><input id="studyOn" type="checkbox" /> Study mode on</label>

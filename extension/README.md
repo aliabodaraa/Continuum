@@ -17,7 +17,7 @@ A **tenant** is an organisation or an app, never a person. People sign in to a t
 |---|---|---|
 | **Personal** | someone with no organisation | a Continuum account (email + passkey), on the gateway's built-in `pk_personal` tenant |
 | **Organisation** | a user of an app or company that runs Continuum (e.g. the demo) | "Sign in with my organisation": the organisation code (its site key), then **its own** sign-in page |
-| **Research study** | a study participant | set by the experimenter on the settings page: see [`STUDY_MODE.md`](STUDY_MODE.md) |
+| **Research study** | a study participant | set by the experimenter on the settings page, in a section hidden from users (`#study` at the end of the page's address shows it): see [`STUDY_MODE.md`](STUDY_MODE.md) |
 
 Sign-in is OAuth 2.0's authorization-code flow with PKCE, the gateway being the authorization server
 (`services/gateway/server.js`, "EXTENSION SIGN-IN"). The extension never sees a password or a tenant

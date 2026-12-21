@@ -22,7 +22,10 @@ participant's account and logs everything for the study:
   key codes is sent, and text could be reconstructed from it; the consent form says so.
 
 Settings live on the extension's settings page, in the "Research study (experimenter only)" section; while
-study mode is on it wins over any account signed in on the same page. Participants never see their scores:
+study mode is on it wins over any account signed in on the same page. The section is hidden from users (since
+2026-12-08): add `#study` at the end of the settings page's address
+(`chrome-extension://<extension id>/src/options.html#study`) to show it. It also shows by itself while study mode is on,
+so that the experimenter can switch it off. Participants never see their scores:
 the popup and the badge show only that recording is on, unless the experimenter ticks "Show verdicts while
 testing" (never during a participant's session). `condition` is `genuine`, or
 `impostor:<pseudonym of the person typing>` during an impostor session; `client` ("Machine") is
@@ -63,7 +66,7 @@ never lifted automatically; tell participants to resume after typing something p
 ## Day 1: enrolment
 
 1. Install the extension in the participant's Chrome (the study origin must match the tenant).
-2. Settings page, "Research study (experimenter only)": study mode on, gateway URL, the study site key, the participant's
+2. Settings page with `#study` at the end of its address, "Research study (experimenter only)": study mode on, gateway URL, the study site key, the participant's
    pseudonym, condition "The participant (genuine)". Save. If an account is signed in on this browser and it is locked,
    "Save" is off until its owner verifies with the passkey (since 2026-11-26: the study's settings change who the user
    is, and saving them lifted that account's lock). A participant's own lock does not stop the next "Save".
