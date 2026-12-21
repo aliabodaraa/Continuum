@@ -1,0 +1,183 @@
+{
+ "smokeTest": true,
+ "epochsCap": 30,
+ "patience": 6,
+ "sizes": {
+  "130": {
+   "owners": 2,
+   "arms": {
+    "SCRATCH": {
+     "epochsRun": {
+      "mean": 25.5,
+      "sd": 6.363961030678928,
+      "n": 2
+     },
+     "stoppedAtCap": 1,
+     "perUserAuc": {
+      "mean": 0.8680555555555556,
+      "sd": 0.12486607842381496,
+      "n": 2
+     },
+     "far": 0.1785714285714286,
+     "frr": 0.25,
+     "pooledEer": 0.17006802721088432
+    },
+    "FULL": {
+     "epochsRun": {
+      "mean": 20.5,
+      "sd": 13.435028842544403,
+      "n": 2
+     },
+     "stoppedAtCap": 1,
+     "perUserAuc": {
+      "mean": 0.9401927437641724,
+      "sd": 0.07696400339445415,
+      "n": 2
+     },
+     "far": 0.09438775510204078,
+     "frr": 0.25,
+     "pooledEer": 0.09226190476190474
+    },
+    "FROZEN": {
+     "epochsRun": {
+      "mean": 22.5,
+      "sd": 10.606601717798213,
+      "n": 2
+     },
+     "stoppedAtCap": 1,
+     "perUserAuc": {
+      "mean": 0.9197845804988662,
+      "sd": 0.09379987913699103,
+      "n": 2
+     },
+     "far": 0.09268707482993199,
+     "frr": 0.3333333333333333,
+     "pooledEer": 0.15986394557823125
+    }
+   },
+   "comparisons": {
+    "FROZEN_minus_SCRATCH": {
+     "mean": 0.051729024943310664,
+     "lo": 0.029761904761904767,
+     "hi": 0.07369614512471656,
+     "higherFor": 2,
+     "lowerFor": 0,
+     "n": 2,
+     "differs": true
+    },
+    "FROZEN_minus_FULL": {
+     "mean": -0.02040816326530609,
+     "lo": -0.03231292517006801,
+     "hi": -0.008503401360544172,
+     "higherFor": 0,
+     "lowerFor": 2,
+     "n": 2,
+     "differs": true
+    },
+    "FULL_minus_SCRATCH": {
+     "mean": 0.07213718820861675,
+     "lo": 0.03826530612244894,
+     "hi": 0.10600907029478457,
+     "higherFor": 2,
+     "lowerFor": 0,
+     "n": 2,
+     "differs": true
+    }
+   },
+   "shortAgainstLong": {},
+   "storedModelCheck": {
+    "owners": 2,
+    "sameEpochs": 2,
+    "maxScoreDiff": 0.0
+   }
+  },
+  "all": {
+   "owners": 2,
+   "arms": {
+    "SCRATCH": {
+     "epochsRun": {
+      "mean": 30.0,
+      "sd": 0.0,
+      "n": 2
+     },
+     "stoppedAtCap": 2,
+     "perUserAuc": {
+      "mean": 0.9961734693877551,
+      "sd": 0.0006012812765191933,
+      "n": 2
+     },
+     "far": 0.05102040816326525,
+     "frr": 0.0,
+     "pooledEer": 0.009778911564625847
+    },
+    "FULL": {
+     "epochsRun": {
+      "mean": 24.0,
+      "sd": 8.48528137423857,
+      "n": 2
+     },
+     "stoppedAtCap": 1,
+     "perUserAuc": {
+      "mean": 0.9900793650793651,
+      "sd": 0.0016034167373844895,
+      "n": 2
+     },
+     "far": 0.09268707482993199,
+     "frr": 0.0,
+     "pooledEer": 0.07993197278911565
+    },
+    "FROZEN": {
+     "epochsRun": {
+      "mean": 29.5,
+      "sd": 0.7071067811865476,
+      "n": 2
+     },
+     "stoppedAtCap": 1,
+     "perUserAuc": {
+      "mean": 0.9865362811791383,
+      "sd": 0.001402989645211399,
+      "n": 2
+     },
+     "far": 0.10629251700680276,
+     "frr": 0.08333333333333333,
+     "pooledEer": 0.08333333333333334
+    }
+   },
+   "comparisons": {
+    "FROZEN_minus_SCRATCH": {
+     "mean": -0.00963718820861681,
+     "lo": -0.010204081632653073,
+     "hi": -0.009070294784580546,
+     "higherFor": 0,
+     "lowerFor": 2,
+     "n": 2,
+     "differs": true
+    },
+    "FROZEN_minus_FULL": {
+     "mean": -0.0035430839002267844,
+     "lo": -0.005668934240362855,
+     "hi": -0.0014172335600907138,
+     "higherFor": 0,
+     "lowerFor": 2,
+     "n": 2,
+     "differs": true
+    },
+    "FULL_minus_SCRATCH": {
+     "mean": -0.006094104308390025,
+     "lo": -0.007653061224489832,
+     "hi": -0.0045351473922902175,
+     "higherFor": 0,
+     "lowerFor": 2,
+     "n": 2,
+     "differs": true
+    }
+   },
+   "shortAgainstLong": {},
+   "storedModelCheck": {
+    "owners": 2,
+    "sameEpochs": 2,
+    "maxScoreDiff": 0.0
+   }
+  }
+ }
+}

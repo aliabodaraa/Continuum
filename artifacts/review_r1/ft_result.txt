@@ -1,0 +1,11 @@
+REVIEW R1-A: personal typing model, equal settings (100 epochs, patience 10)
+130 SCRATCH: 25.1 ± 7.6 s | epochs 54.5 ± 21.7 (cap 4) | 0.434 ± 0.041 s/epoch | AUC 0.9121 | FAR 15.9 FRR 13.0 | weights 4482
+130 FULL   : 22.7 ± 8.0 s | epochs 48.4 ± 22.7 (cap 2) | 0.456 ± 0.061 s/epoch | AUC 0.9349 | FAR 13.1 FRR 12.6 | weights 4482
+130 FROZEN : 24.6 ± 8.5 s | epochs 59.1 ± 25.9 (cap 12) | 0.403 ± 0.053 s/epoch | AUC 0.9282 | FAR 14.8 FRR 12.1 | weights 4066
+130 FULL / FROZEN: time x0.93 [0.88, 0.98], per epoch x1.13 [1.11, 1.15] | AUC FROZEN-FULL -0.0068 [-0.0119, -0.0015]
+130 SCRATCH / FROZEN: time x1.02 [0.96, 1.09], per epoch x1.08 [1.05, 1.10] | AUC FROZEN-SCRATCH +0.0160 [+0.0033, +0.0296]
+all SCRATCH: 42.9 ± 16.1 s | epochs 43.9 ± 18.2 (cap 1) | 0.948 ± 0.113 s/epoch | AUC 0.9671 | FAR 11.8 FRR 3.8 | weights 4482
+all FULL   : 40.6 ± 16.1 s | epochs 41.3 ± 18.0 (cap 0) | 0.962 ± 0.127 s/epoch | AUC 0.9684 | FAR 9.8 FRR 4.0 | weights 4482
+all FROZEN : 49.7 ± 18.9 s | epochs 57.6 ± 22.8 (cap 6) | 0.848 ± 0.116 s/epoch | AUC 0.9688 | FAR 10.1 FRR 4.5 | weights 4066
+all FULL / FROZEN: time x0.82 [0.76, 0.88], per epoch x1.14 [1.12, 1.15] | AUC FROZEN-FULL +0.0004 [-0.0036, +0.0049]
+all SCRATCH / FROZEN: time x0.86 [0.81, 0.92], per epoch x1.12 [1.10, 1.13] | AUC FROZEN-SCRATCH +0.0017 [-0.0116, +0.0114]

@@ -1,0 +1,45 @@
+{
+ "note": "descriptive supplement, computed after ft_result and sb_result were read",
+ "sizes": {
+  "130": {
+   "FULL_long_minus_SCRATCH_long": {
+    "mean": 0.022783389450056115,
+    "lo": 0.01125449710908894,
+    "hi": 0.03516637872080047,
+    "higherFor": 63,
+    "lowerFor": 34,
+    "n": 99,
+    "differs": true
+   },
+   "FROZEN_short_minus_SCRATCH_long": {
+    "mean": -0.0015921279526721723,
+    "lo": -0.017899518754110597,
+    "hi": 0.01368524694630136,
+    "higherFor": 42,
+    "lowerFor": 56,
+    "n": 99,
+    "differs": false
+   }
+  },
+  "all": {
+   "FULL_long_minus_SCRATCH_long": {
+    "mean": 0.0012942430459437233,
+    "lo": -0.01138747267786384,
+    "hi": 0.009935398281486714,
+    "higherFor": 60,
+    "lowerFor": 34,
+    "n": 99,
+    "differs": false
+   },
+   "FROZEN_short_minus_SCRATCH_long": {
+    "mean": -0.008504096684368795,
+    "lo": -0.02261397175512822,
+    "hi": 0.00239940709328464,
+    "higherFor": 40,
+    "lowerFor": 57,
+    "n": 99,
+    "differs": false
+   }
+  }
+ }
+}

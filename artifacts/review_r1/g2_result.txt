@@ -1,0 +1,11 @@
+REVIEW R1-B: the paper's mouse system on the people set aside
+paper19: 19 people, 20 in the impostor pool, per-user AUC at 60 0.9677 [0.9453, 0.9866]
+  N= 9 (5 low): FAR 12.2%  FRR 21.9%  EER 15.4%  AUC 0.9244 | live 5.37/min, caught 100.0%, 5.0 s
+  N=34 (19 low): FAR 10.6%  FRR 12.1%  EER 11.4%  AUC 0.9602 | live 0.97/min, caught 98.6%, 11.5 s
+  N=60 (33 low): FAR 9.3%  FRR 10.0%  EER 8.7%  AUC 0.9677 | live 0.37/min, caught 97.0%, 17.8 s
+  single window: AUC 0.872, EER 19.7%
+setAside: 20 people, 20 in the impostor pool, per-user AUC at 60 0.9681 [0.9436, 0.9882]
+  N= 9 (5 low): FAR 14.4%  FRR 16.5%  EER 14.3%  AUC 0.9357 | live 4.42/min, caught 99.2%, 5.1 s
+  N=34 (19 low): FAR 13.9%  FRR 7.6%  EER 10.1%  AUC 0.9591 | live 0.81/min, caught 96.6%, 11.9 s
+  N=60 (33 low): FAR 13.8%  FRR 7.5%  EER 10.1%  AUC 0.9681 | live 0.35/min, caught 94.5%, 18.0 s
+  single window: AUC 0.885, EER 18.6%

@@ -61,3 +61,8 @@ artifacts/sm_split/PREREGISTRATION_SM.md -text
 services/model-api/analysis/sm_split/*.py -text
 services/model-api/analysis/phase7/fs_paper_numbers.py -text
 artifacts/protocol_j/exclude_j40.json -text
+
+# Review R1: frozen pre-registrations and amendments, and the code they hash (the run scripts check it).
+artifacts/review_r1/PREREGISTRATION_*.md -text
+artifacts/review_r1/AMENDMENT_*.md -text
+services/model-api/analysis/review_r1/*.py -text

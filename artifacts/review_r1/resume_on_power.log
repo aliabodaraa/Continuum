@@ -1,0 +1,12 @@
+﻿2026-12-18 00:01:37 waiting for mains power
+2026-12-18 05:36:39 waiting for mains power
+2026-12-18 05:39:08 started r1-ft5
+2026-12-18 06:59:28 power lost, stopped r1-ft5
+2026-12-18 07:00:03 on battery for 30 s, stopping Docker Desktop
+2026-12-18 07:01:42 no input for 3 minutes, hibernating
+2026-12-18 11:02:14 started r1-ft6
+2026-12-18 11:55:56 power lost, stopped r1-ft6
+2026-12-18 11:56:31 on battery for 30 s, stopping Docker Desktop
+2026-12-18 11:57:06 no input for 3 minutes, hibernating
+2026-12-18 14:04:41 started r1-ft7
+2026-12-18 14:52:19 ALL DONE

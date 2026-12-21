@@ -1,0 +1,246 @@
+{
+ "preregistrationR3Sha256": "589e8eec2399cfe0c5905fb3f206af0b815c8a9f530ab04b0289a9c846805d96",
+ "smokeTest": false,
+ "epochsCap": 30,
+ "patience": 6,
+ "sizes": {
+  "130": {
+   "owners": 99,
+   "arms": {
+    "SCRATCH": {
+     "epochsRun": {
+      "mean": 28.444444444444443,
+      "sd": 3.354017457702921,
+      "n": 99
+     },
+     "stoppedAtCap": 76,
+     "perUserAuc": {
+      "mean": 0.8832669299080863,
+      "sd": 0.1381880269395741,
+      "n": 99
+     },
+     "far": 0.1686593829450972,
+     "frr": 0.18469217970049917,
+     "pooledEer": 0.1713773157795026
+    },
+    "FULL": {
+     "epochsRun": {
+      "mean": 26.03030303030303,
+      "sd": 5.922035201486375,
+      "n": 99
+     },
+     "stoppedAtCap": 60,
+     "perUserAuc": {
+      "mean": 0.9262289030571346,
+      "sd": 0.11713059355732038,
+      "n": 99
+     },
+     "far": 0.14222153507867796,
+     "frr": 0.1480865224625624,
+     "pooledEer": 0.138100917605315
+    },
+    "FROZEN": {
+     "epochsRun": {
+      "mean": 27.515151515151516,
+      "sd": 4.885137051037683,
+      "n": 99
+     },
+     "stoppedAtCap": 71,
+     "perUserAuc": {
+      "mean": 0.9105297999430653,
+      "sd": 0.13047819037638952,
+      "n": 99
+     },
+     "far": 0.1579227650656222,
+     "frr": 0.1497504159733777,
+     "pooledEer": 0.15122423025917203
+    }
+   },
+   "comparisons": {
+    "FROZEN_minus_SCRATCH": {
+     "mean": 0.027262870034978886,
+     "lo": 0.009238550879707349,
+     "hi": 0.046526549713199375,
+     "higherFor": 59,
+     "lowerFor": 39,
+     "n": 99,
+     "differs": true
+    },
+    "FROZEN_minus_FULL": {
+     "mean": -0.015699103114069093,
+     "lo": -0.025322458468716967,
+     "hi": -0.007567151920893418,
+     "higherFor": 24,
+     "lowerFor": 70,
+     "n": 99,
+     "differs": true
+    },
+    "FULL_minus_SCRATCH": {
+     "mean": 0.04296197314904798,
+     "lo": 0.02661332101383122,
+     "hi": 0.061218627602556176,
+     "higherFor": 72,
+     "lowerFor": 27,
+     "n": 99,
+     "differs": true
+    }
+   },
+   "shortAgainstLong": {
+    "SCRATCH": {
+     "mean": 0.02885499798765106,
+     "lo": 0.017238078673027662,
+     "hi": 0.04339702806326956,
+     "higherFor": 63,
+     "lowerFor": 14,
+     "n": 99,
+     "longMean": 0.9121219278957376,
+     "differs": true
+    },
+    "FULL": {
+     "mean": 0.00867641428865919,
+     "lo": 0.005023745308609259,
+     "hi": 0.012894340636687578,
+     "higherFor": 46,
+     "lowerFor": 18,
+     "n": 99,
+     "longMean": 0.9349053173457936,
+     "differs": true
+    },
+    "FROZEN": {
+     "mean": 0.01762181664392549,
+     "lo": 0.00839740384489534,
+     "hi": 0.029891770290367225,
+     "higherFor": 52,
+     "lowerFor": 23,
+     "n": 99,
+     "longMean": 0.928151616586991,
+     "differs": true
+    }
+   },
+   "storedModelCheck": {
+    "owners": 99,
+    "sameEpochs": 99,
+    "maxScoreDiff": 0.0
+   }
+  },
+  "all": {
+   "owners": 99,
+   "arms": {
+    "SCRATCH": {
+     "epochsRun": {
+      "mean": 25.7979797979798,
+      "sd": 6.203981272718413,
+      "n": 99
+     },
+     "stoppedAtCap": 57,
+     "perUserAuc": {
+      "mean": 0.9565521182017781,
+      "sd": 0.07736336161319714,
+      "n": 99
+     },
+     "far": 0.12098879956022812,
+     "frr": 0.06156405990016639,
+     "pooledEer": 0.0916926174829669
+    },
+    "FULL": {
+     "epochsRun": {
+      "mean": 24.606060606060606,
+      "sd": 6.815076596539293,
+      "n": 99
+     },
+     "stoppedAtCap": 52,
+     "perUserAuc": {
+      "mean": 0.9632190057360126,
+      "sd": 0.10139266008392671,
+      "n": 99
+     },
+     "far": 0.1044629973201402,
+     "frr": 0.04658901830282862,
+     "pooledEer": 0.07487833786264972
+    },
+    "FROZEN": {
+     "epochsRun": {
+      "mean": 27.7979797979798,
+      "sd": 4.718569045412223,
+      "n": 99
+     },
+     "stoppedAtCap": 71,
+     "perUserAuc": {
+      "mean": 0.958596677006541,
+      "sd": 0.09777917201411086,
+      "n": 99
+     },
+     "far": 0.1298701298701299,
+     "frr": 0.05490848585690516,
+     "pooledEer": 0.08819061499118545
+    }
+   },
+   "comparisons": {
+    "FROZEN_minus_SCRATCH": {
+     "mean": 0.002044558804762887,
+     "lo": -0.011429960031150503,
+     "hi": 0.012504306917572231,
+     "higherFor": 51,
+     "lowerFor": 46,
+     "n": 99,
+     "differs": false
+    },
+    "FROZEN_minus_FULL": {
+     "mean": -0.004622328729471591,
+     "lo": -0.009365037952410409,
+     "hi": 0.0002762951019753688,
+     "higherFor": 28,
+     "lowerFor": 62,
+     "n": 99,
+     "differs": false
+    },
+    "FULL_minus_SCRATCH": {
+     "mean": 0.0066668875342344785,
+     "lo": -0.006249924332407318,
+     "hi": 0.016374960939161628,
+     "higherFor": 58,
+     "lowerFor": 37,
+     "n": 99,
+     "differs": false
+    }
+   },
+   "shortAgainstLong": {
+    "SCRATCH": {
+     "mean": 0.01054865548913168,
+     "lo": 0.004772611726268185,
+     "hi": 0.017397763368214043,
+     "higherFor": 39,
+     "lowerFor": 24,
+     "n": 99,
+     "longMean": 0.9671007736909097,
+     "differs": true
+    },
+    "FULL": {
+     "mean": 0.005176011000840926,
+     "lo": 0.0022023645918203606,
+     "hi": 0.009060528552450318,
+     "higherFor": 42,
+     "lowerFor": 17,
+     "n": 99,
+     "longMean": 0.9683950167368535,
+     "differs": true
+    },
+    "FROZEN": {
+     "mean": 0.010156636006976147,
+     "lo": 0.0057858263555542475,
+     "hi": 0.015564566134294027,
+     "higherFor": 59,
+     "lowerFor": 12,
+     "n": 99,
+     "longMean": 0.968753313013517,
+     "differs": true
+    }
+   },
+   "storedModelCheck": {
+    "owners": 99,
+    "sameEpochs": 99,
+    "maxScoreDiff": 0.0
+   }
+  }
+ }
+}

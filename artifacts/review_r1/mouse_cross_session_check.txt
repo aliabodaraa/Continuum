@@ -1,0 +1,4 @@
+REVIEW R1, comment 4: enrolment (3-minute) against test (1-minute) windows, 40 people outside the network's training
+  identical windows across the two sessions: 0
+  identical runs of 10 consecutive steps: 1 (user101)
+  people with a missing session: none

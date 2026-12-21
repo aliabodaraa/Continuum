@@ -1,0 +1,12 @@
+2026-12-18 03:33:03.718122: I tensorflow/core/util/port.cc:113] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+2026-12-18 03:33:03.815663: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 AVX_VNNI FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+  all owner  45 (46/99): SCRATCH 46 ep 43.6 s | FULL 21 ep 23.0 s | FROZEN 62 ep 51.8 s | 2.1 min
+  all owner  46 (47/99): FULL 71 ep 68.5 s | FROZEN 51 ep 46.5 s | SCRATCH 61 ep 60.6 s | 5.0 min
+  all owner  47 (48/99): FROZEN 28 ep 29.0 s | SCRATCH 43 ep 45.3 s | FULL 28 ep 31.2 s | 6.8 min
+  all owner  48 (49/99): SCRATCH 78 ep 84.3 s | FULL 50 ep 57.0 s | FROZEN 47 ep 48.6 s | 10.0 min
+  all owner  49 (50/99): FULL 52 ep 49.7 s | FROZEN 57 ep 48.7 s | SCRATCH 57 ep 54.1 s | 12.6 min
+  all owner  50 (51/99): FROZEN 100 ep 86.2 s | SCRATCH 72 ep 70.6 s | FULL 69 ep 67.1 s | 16.4 min
+  all owner  51 (52/99): SCRATCH 65 ep 62.2 s | FULL 72 ep 66.7 s | FROZEN 75 ep 63.4 s | 19.7 min
+  all owner  52 (53/99): FULL 33 ep 29.4 s | FROZEN 33 ep 26.6 s | SCRATCH 46 ep 40.0 s | 21.3 min
+  all owner  53 (54/99): FROZEN 49 ep 36.2 s | SCRATCH 73 ep 57.3 s | FULL 71 ep 57.2 s | 23.9 min

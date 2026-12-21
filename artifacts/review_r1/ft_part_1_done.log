@@ -1,0 +1,28 @@
+2026-12-17 13:39:01.384796: I tensorflow/core/util/port.cc:113] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+2026-12-17 13:39:01.420990: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 AVX_VNNI FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+  130 owner  25 (26/99): FULL 13 ep 9.6 s | FROZEN 15 ep 10.6 s | SCRATCH 29 ep 16.5 s | 0.7 min
+  130 owner  26 (27/99): FROZEN 47 ep 20.5 s | SCRATCH 28 ep 15.2 s | FULL 23 ep 13.2 s | 1.5 min
+  130 owner  27 (28/99): SCRATCH 53 ep 24.2 s | FULL 66 ep 28.8 s | FROZEN 75 ep 30.1 s | 3.0 min
+  130 owner  28 (29/99): FULL 19 ep 12.0 s | FROZEN 28 ep 14.0 s | SCRATCH 27 ep 14.7 s | 3.7 min
+  130 owner  29 (30/99): FROZEN 51 ep 22.9 s | SCRATCH 47 ep 21.5 s | FULL 27 ep 15.9 s | 4.8 min
+  130 owner  30 (31/99): SCRATCH 30 ep 15.9 s | FULL 55 ep 25.2 s | FROZEN 67 ep 26.8 s | 5.9 min
+  130 owner  31 (32/99): FULL 27 ep 15.3 s | FROZEN 42 ep 18.7 s | SCRATCH 46 ep 23.3 s | 6.9 min
+  130 owner  32 (33/99): FROZEN 91 ep 34.1 s | SCRATCH 90 ep 37.3 s | FULL 47 ep 22.6 s | 8.6 min
+  130 owner  33 (34/99): SCRATCH 45 ep 21.9 s | FULL 39 ep 20.0 s | FROZEN 52 ep 22.4 s | 9.7 min
+  130 owner  34 (35/99): FULL 53 ep 24.1 s | FROZEN 54 ep 23.8 s | SCRATCH 87 ep 37.0 s | 11.2 min
+  130 owner  35 (36/99): FROZEN 93 ep 35.2 s | SCRATCH 71 ep 29.8 s | FULL 73 ep 30.1 s | 12.8 min
+  130 owner  36 (37/99): SCRATCH 45 ep 20.5 s | FULL 73 ep 30.4 s | FROZEN 72 ep 29.0 s | 14.2 min
+  130 owner  37 (38/99): FULL 56 ep 24.6 s | FROZEN 63 ep 25.4 s | SCRATCH 44 ep 22.5 s | 15.5 min
+  130 owner  38 (39/99): FROZEN 100 ep 39.4 s | SCRATCH 59 ep 26.4 s | FULL 73 ep 31.2 s | 17.1 min
+  130 owner  39 (40/99): SCRATCH 68 ep 30.9 s | FULL 45 ep 20.5 s | FROZEN 45 ep 19.4 s | 18.4 min
+  130 owner  40 (41/99): FULL 20 ep 11.9 s | FROZEN 24 ep 14.5 s | SCRATCH 24 ep 13.6 s | 19.1 min
+  130 owner  41 (42/99): FROZEN 100 ep 36.3 s | SCRATCH 58 ep 25.5 s | FULL 62 ep 26.4 s | 20.6 min
+  130 owner  42 (43/99): SCRATCH 29 ep 17.8 s | FULL 18 ep 11.4 s | FROZEN 56 ep 23.3 s | 21.5 min
+  130 owner  43 (44/99): FULL 50 ep 23.0 s | FROZEN 88 ep 33.4 s | SCRATCH 77 ep 35.3 s | 23.1 min
+  130 owner  44 (45/99): FROZEN 26 ep 13.7 s | SCRATCH 26 ep 14.2 s | FULL 21 ep 12.8 s | 23.8 min
+  130 owner  45 (46/99): SCRATCH 30 ep 16.5 s | FULL 58 ep 28.1 s | FROZEN 30 ep 14.8 s | 24.9 min
+  130 owner  46 (47/99): FULL 60 ep 27.2 s | FROZEN 44 ep 18.8 s | SCRATCH 82 ep 34.2 s | 26.3 min
+  130 owner  47 (48/99): FROZEN 24 ep 12.8 s | SCRATCH 63 ep 30.5 s | FULL 26 ep 14.1 s | 27.3 min
+  130 owner  48 (49/99): SCRATCH 47 ep 22.1 s | FULL 27 ep 14.6 s | FROZEN 77 ep 30.8 s | 28.5 min
+  130 owner  49 (50/99): FULL 38 ep 18.8 s | FROZEN 70 ep 30.0 s | SCRATCH 73 ep 32.0 s | 29.9 min

@@ -1,0 +1,54 @@
+  130 owner   3 (4/99): SCRATCH 30 ep | FULL 30 ep | FROZEN 25 ep (stored 25, diff 0.0) | 0.9 min
+  130 owner   7 (8/99): FULL 30 ep | FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | 1.9 min
+  130 owner  11 (12/99): FROZEN 13 ep (stored 13, diff 0.0) | SCRATCH 30 ep | FULL 16 ep | 2.7 min
+  130 owner  15 (16/99): SCRATCH 30 ep | FULL 20 ep | FROZEN 30 ep (stored 30, diff 0.0) | 3.6 min
+  130 owner  19 (20/99): FULL 30 ep | FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | 4.5 min
+  130 owner  23 (24/99): FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | FULL 30 ep | 5.5 min
+  130 owner  27 (28/99): SCRATCH 30 ep | FULL 30 ep | FROZEN 30 ep (stored 30, diff 0.0) | 6.5 min
+  130 owner  31 (32/99): FULL 23 ep | FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | 7.5 min
+  130 owner  35 (36/99): FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | FULL 30 ep | 8.5 min
+  130 owner  39 (40/99): SCRATCH 30 ep | FULL 30 ep | FROZEN 30 ep (stored 30, diff 0.0) | 9.5 min
+PAUSE
+  130 owner  43 (44/99): FULL 30 ep | FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | 1.0 min
+  130 owner  47 (48/99): FROZEN 20 ep (stored 20, diff 0.0) | SCRATCH 30 ep | FULL 22 ep | 1.8 min
+  130 owner  51 (52/99): SCRATCH 30 ep | FULL 30 ep | FROZEN 30 ep (stored 30, diff 0.0) | 2.8 min
+  130 owner  55 (56/99): FULL 19 ep | FROZEN 27 ep (stored 27, diff 0.0) | SCRATCH 21 ep | 3.7 min
+  130 owner  59 (60/99): FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | FULL 30 ep | 4.7 min
+  130 owner  63 (64/99): SCRATCH 29 ep | FULL 27 ep | FROZEN 23 ep (stored 23, diff 0.0) | 5.6 min
+  130 owner  67 (68/99): FULL 26 ep | FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 26 ep | 6.5 min
+  130 owner  71 (72/99): FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | FULL 30 ep | 7.5 min
+  130 owner  75 (76/99): SCRATCH 30 ep | FULL 30 ep | FROZEN 30 ep (stored 30, diff 0.0) | 8.5 min
+  130 owner  79 (80/99): FULL 30 ep | FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | 9.5 min
+PAUSE
+  130 owner  83 (84/99): FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | FULL 20 ep | 0.9 min
+  130 owner  87 (88/99): SCRATCH 30 ep | FULL 30 ep | FROZEN 30 ep (stored 30, diff 0.0) | 1.9 min
+  130 owner  91 (92/99): FULL 15 ep | FROZEN 19 ep (stored 19, diff 0.0) | SCRATCH 23 ep | 2.6 min
+  130 owner  95 (96/99): FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | FULL 30 ep | 3.6 min
+  all owner   3 (4/99): SCRATCH 30 ep | FULL 30 ep | FROZEN 30 ep (stored 30, diff 0.0) | 4.7 min
+  all owner   7 (8/99): FULL 30 ep | FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | 6.8 min
+  all owner  11 (12/99): FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | FULL 20 ep | 9.0 min
+  all owner  15 (16/99): SCRATCH 24 ep | FULL 30 ep | FROZEN 26 ep (stored 26, diff 0.0) | 10.8 min
+  all owner  19 (20/99): FULL 19 ep | FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | 12.8 min
+  all owner  23 (24/99): FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | FULL 24 ep | 14.7 min
+PAUSE
+  all owner  27 (28/99): SCRATCH 30 ep | FULL 30 ep | FROZEN 30 ep (stored 30, diff 0.0) | 2.0 min
+  all owner  31 (32/99): FULL 30 ep | FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | 3.9 min
+  all owner  35 (36/99): FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | FULL 30 ep | 6.0 min
+  all owner  39 (40/99): SCRATCH 30 ep | FULL 30 ep | FROZEN 30 ep (stored 30, diff 0.0) | 8.1 min
+  all owner  43 (44/99): FULL 16 ep | FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | 9.9 min
+  all owner  47 (48/99): FROZEN 24 ep (stored 24, diff 0.0) | SCRATCH 25 ep | FULL 14 ep | 11.6 min
+  all owner  51 (52/99): SCRATCH 30 ep | FULL 30 ep | FROZEN 30 ep (stored 30, diff 0.0) | 13.8 min
+  all owner  55 (56/99): FULL 30 ep | FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 28 ep | 16.1 min
+  all owner  59 (60/99): FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | FULL 30 ep | 18.3 min
+  all owner  63 (64/99): SCRATCH 15 ep | FULL 23 ep | FROZEN 30 ep (stored 30, diff 0.0) | 20.0 min
+PAUSE
+  all owner  67 (68/99): FULL 19 ep | FROZEN 19 ep (stored 19, diff 0.0) | SCRATCH 13 ep | 1.4 min
+  all owner  71 (72/99): FROZEN 23 ep (stored 23, diff 0.0) | SCRATCH 13 ep | FULL 23 ep | 2.8 min
+  all owner  75 (76/99): SCRATCH 30 ep | FULL 30 ep | FROZEN 30 ep (stored 30, diff 0.0) | 4.8 min
+  all owner  79 (80/99): FULL 19 ep | FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 25 ep | 6.7 min
+  all owner  83 (84/99): FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | FULL 30 ep | 8.7 min
+  all owner  87 (88/99): SCRATCH 19 ep | FULL 13 ep | FROZEN 24 ep (stored 24, diff 0.0) | 10.1 min
+  all owner  91 (92/99): FULL 13 ep | FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 25 ep | 11.8 min
+  all owner  95 (96/99): FROZEN 30 ep (stored 30, diff 0.0) | SCRATCH 30 ep | FULL 21 ep | 13.6 min
+DONE
+ALL DONE 13:09:00

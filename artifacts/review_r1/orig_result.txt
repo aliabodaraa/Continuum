@@ -1,0 +1,11 @@
+REVIEW R1-C: the published methods under the paper's protocol
+
+TYPING, 99 owners, 98 impostors each, 20-window decisions (check of the paper's scores: 0.0e+00)
+  lu    design: per-user AUC 0.9670 [0.9536, 0.9776] | pooled EER 7.7% | vote lu (4 of 20): FAR 5.1% FRR 20.8% | vote paper (10 of 20): FAR 12.2% FRR 3.7% | 601 genuine, 58212 impostor decisions, 43.0 epochs
+  paper design: per-user AUC 0.9645 [0.9496, 0.9760] | pooled EER 8.3% | vote lu (4 of 20): FAR 5.6% FRR 22.5% | vote paper (10 of 20): FAR 13.0% FRR 3.3% | 601 genuine, 58212 impostor decisions, 27.8 epochs
+  AUC paper minus Lu: -0.0024 [-0.0140, 0.0092]
+
+MOUSE, validation top-1 of the three networks [0.6104368932038835, 0.5983009708737864, 0.6092233009708737]
+  paper19 (19): SapiMouse per-user AUC 0.9205 [0.8656, 0.9648], EER 15.1%, q20 FAR 5.3% FRR 37.2%, q10 FAR 13.9% FRR 17.8% | paper AUC 0.9677, EER 8.7%, FAR 9.3% FRR 10.0% | AUC paper minus SapiMouse 0.0472 [0.0090, 0.0950]
+  setAside (20): SapiMouse per-user AUC 0.9340 [0.8972, 0.9666], EER 12.5%, q20 FAR 6.3% FRR 32.8%, q10 FAR 14.5% FRR 20.6% | paper AUC 0.9681, EER 10.1%, FAR 13.8% FRR 7.5% | AUC paper minus SapiMouse 0.0340 [0.0142, 0.0562]
+  both groups: AUC paper minus SapiMouse 0.0404 [0.0190, 0.0664]

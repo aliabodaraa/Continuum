@@ -1,0 +1,4 @@
+130 AUC FULL_long_minus_SCRATCH_long: +0.0228 [+0.0113, +0.0352] | higher for 63, lower for 34 of 99
+130 AUC FROZEN_short_minus_SCRATCH_long: -0.0016 [-0.0179, +0.0137] | higher for 42, lower for 56 of 99
+all AUC FULL_long_minus_SCRATCH_long: +0.0013 [-0.0114, +0.0099] | higher for 60, lower for 34 of 99
+all AUC FROZEN_short_minus_SCRATCH_long: -0.0085 [-0.0226, +0.0024] | higher for 40, lower for 57 of 99
